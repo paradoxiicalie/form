@@ -133,7 +133,7 @@ get_paired_device() {
     local attempts=3
     for ((i=1; i<=attempts; i++)); do
         local line
-        line=$(xcrun devicectl list devices 2>/dev/null | grep -i "available (paired)" | grep -i "iPhone" | head -n 1)
+        line=$(xcrun devicectl list devices 2>/dev/null | grep -iE "(available \(paired\)|connected)" | grep -vi "simulated" | grep -i "iPhone" | head -n 1)
         if [[ -n "$line" ]]; then
             local dev_id
             dev_id=$(echo "$line" | grep -oE '([0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}|[0-9A-Fa-f]{8}-[0-9A-Fa-f]{16}|[0-9A-Fa-f]{40})' | head -n 1)
