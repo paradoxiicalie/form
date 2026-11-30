@@ -2317,8 +2317,34 @@
               type="button"
               id="btnFillFromAuto"
               onclick="fillGoalsFromAutoCalc()"
-              class="hidden text-[10px] mono px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 active:scale-95 text-zinc-300 transition border border-white/10 whitespace-nowrap shrink-0 leading-none"
+              class="text-[10px] mono px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 active:scale-95 text-zinc-300 transition border border-white/10 whitespace-nowrap shrink-0 leading-none"
             >По телу</button>
+          </div>
+
+          <!-- Персональные коэффициенты Б/Ж на кг веса -->
+          <div class="no-swipe rounded-xl bg-black/35 border border-white/[0.06] p-2.5 space-y-2">
+            <div class="flex items-center justify-between gap-2 text-[10.5px]">
+              <span class="text-zinc-400 font-medium">Норма на кг веса (<span id="macroRatioWeightLabel" class="mono text-zinc-200">70 кг</span>)</span>
+              <span class="mono text-[10px] text-zinc-500">Углеводы = остаток ккал</span>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div class="flex items-center justify-between gap-1 bg-white/[0.03] border border-white/[0.06] rounded-lg px-2 py-1">
+                <span class="text-[10.5px] font-semibold shrink-0" style="color: var(--accent-p)">Б г/кг</span>
+                <div class="flex items-center gap-1">
+                  <button type="button" onclick="stepMacroRatio('p', -0.1)" class="w-5 h-5 rounded bg-white/10 hover:bg-white/15 active:scale-90 text-zinc-200 text-xs mono flex items-center justify-center leading-none">−</button>
+                  <input id="inputProteinPerKg" type="text" inputmode="decimal" autocomplete="off" value="2.2" onchange="onMacroRatioInputChange('p', this.value)" class="w-10 bg-transparent text-center mono text-xs font-bold text-white focus:outline-none" />
+                  <button type="button" onclick="stepMacroRatio('p', 0.1)" class="w-5 h-5 rounded bg-white/10 hover:bg-white/15 active:scale-90 text-zinc-200 text-xs mono flex items-center justify-center leading-none">+</button>
+                </div>
+              </div>
+              <div class="flex items-center justify-between gap-1 bg-white/[0.03] border border-white/[0.06] rounded-lg px-2 py-1">
+                <span class="text-[10.5px] font-semibold shrink-0" style="color: var(--accent-f)">Ж г/кг</span>
+                <div class="flex items-center gap-1">
+                  <button type="button" onclick="stepMacroRatio('f', -0.05)" class="w-5 h-5 rounded bg-white/10 hover:bg-white/15 active:scale-90 text-zinc-200 text-xs mono flex items-center justify-center leading-none">−</button>
+                  <input id="inputFatPerKg" type="text" inputmode="decimal" autocomplete="off" value="0.9" onchange="onMacroRatioInputChange('f', this.value)" class="w-10 bg-transparent text-center mono text-xs font-bold text-white focus:outline-none" />
+                  <button type="button" onclick="stepMacroRatio('f', 0.05)" class="w-5 h-5 rounded bg-white/10 hover:bg-white/15 active:scale-90 text-zinc-200 text-xs mono flex items-center justify-center leading-none">+</button>
+                </div>
+              </div>
+            </div>
           </div>
 
           <div class="space-y-1.5">
@@ -2332,15 +2358,18 @@
           <div class="grid grid-cols-3 gap-2.5">
             <div>
               <label class="text-[11px] font-semibold block mb-1" style="color: var(--accent-p)">Белки (г)</label>
-              <input id="inputTargetP" type="number" placeholder="140" oninput="updateMacroSumCheck()" class="dark-field mono text-center font-semibold text-xs" />
+              <input id="inputTargetP" type="number" placeholder="140" oninput="updateMacroSumCheck(true)" class="dark-field mono text-center font-semibold text-xs" />
+              <div id="actualPerKgP" class="text-[10px] mono text-zinc-500 text-center mt-1">— г/кг</div>
             </div>
             <div>
               <label class="text-[11px] font-semibold block mb-1" style="color: var(--accent-f)">Жиры (г)</label>
-              <input id="inputTargetF" type="number" placeholder="65" oninput="updateMacroSumCheck()" class="dark-field mono text-center font-semibold text-xs" />
+              <input id="inputTargetF" type="number" placeholder="65" oninput="updateMacroSumCheck(true)" class="dark-field mono text-center font-semibold text-xs" />
+              <div id="actualPerKgF" class="text-[10px] mono text-zinc-500 text-center mt-1">— г/кг</div>
             </div>
             <div>
               <label class="text-[11px] font-semibold block mb-1" style="color: var(--accent-c)">Углеводы (г)</label>
               <input id="inputTargetC" type="number" placeholder="215" oninput="updateMacroSumCheck()" class="dark-field mono text-center font-semibold text-xs" />
+              <div id="actualPerKgC" class="text-[10px] mono text-zinc-500 text-center mt-1">— г/кг</div>
             </div>
           </div>
         </div>
@@ -2970,7 +2999,7 @@
           10 × вес + 6.25 × рост − 5 × возраст + 5 (м) / − 161 (ж)
         </div>
         <p>2. <strong class="text-white">Суточный расход (TDEE)</strong> = BMR × коэффициент активности × коэффициент цели.</p>
-        <p>3. <strong class="text-white">Макронутриенты:</strong> Белки = <code class="mono">1.85–2.0 г/кг</code>, Жиры = <code class="mono">0.95 г/кг</code>, остаток калорий — Углеводы (<code class="mono">4 ккал/г</code>).</p>
+        <p>3. <strong class="text-white">Макронутриенты:</strong> Белки = <code class="mono">персональные г/кг (1.4–3.0)</code>, Жиры = <code class="mono">персональные г/кг (0.6–1.5)</code>, остаток калорий — Углеводы (<code class="mono">4 ккал/г</code>).</p>
         <div id="formulaLiveSummary" class="pt-2 text-[11px] mono text-zinc-400 border-t border-white/10"></div>
       </div>
     </div>
@@ -13065,6 +13094,8 @@
         cardBg: "#111914"
       },
       goalCalcMode: "auto",
+      proteinPerKg: null,
+      fatPerKg: null,
       targets: { cal: 2000, p: 140, f: 65, c: 215 },
       body: { sex: "male", weight: null, height: null, age: null, activity: 1.55, goalMode: 1.12 },
       push: {
@@ -13784,13 +13815,66 @@
     // =========================================================================
     // УМНЫЙ МЕТАБОЛИЗМ И ВЕС (MACROFACTOR АЛГОРИТМ)
     // =========================================================================
+    function clampMacroRatio(val, min, max, fallback) {
+      const num = Number(val);
+      if (!Number.isFinite(num) || num <= 0) return fallback;
+      return Math.min(max, Math.max(min, Math.round(num * 100) / 100));
+    }
+
+    function getSortedValidWeightLogs(rawLogs = state.weightLogs) {
+      if (!Array.isArray(rawLogs)) return [];
+      return rawLogs
+        .filter(l => l && typeof l.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(l.date) && Number(l.weight) > 0)
+        .map(l => ({ date: l.date, weight: round1(Number(l.weight)) }))
+        .sort((a, b) => a.date.localeCompare(b.date));
+    }
+
     function getLatestBodyWeight() {
-      const logs = state.weightLogs || [];
+      const logs = getSortedValidWeightLogs(state.weightLogs);
       if (logs.length > 0) {
         return logs[logs.length - 1].weight;
       }
       return state.body?.weight || null;
     }
+
+    function ensurePersonalMacroRatios() {
+      const refW = Number(getLatestBodyWeight()) || Number(state.body?.weight) || 0;
+      if (typeof state.proteinPerKg !== "number" || !Number.isFinite(state.proteinPerKg) || state.proteinPerKg <= 0) {
+        if (refW >= 35 && Number(state.targets?.p) > 0) {
+          state.proteinPerKg = clampMacroRatio(Number(state.targets.p) / refW, 1.4, 3.0, 2.2);
+        } else {
+          state.proteinPerKg = 2.2;
+        }
+      } else {
+        state.proteinPerKg = clampMacroRatio(state.proteinPerKg, 1.4, 3.0, 2.2);
+      }
+
+      if (typeof state.fatPerKg !== "number" || !Number.isFinite(state.fatPerKg) || state.fatPerKg <= 0) {
+        if (refW >= 35 && Number(state.targets?.f) > 0) {
+          state.fatPerKg = clampMacroRatio(Number(state.targets.f) / refW, 0.6, 1.5, 0.9);
+        } else {
+          state.fatPerKg = 0.9;
+        }
+      } else {
+        state.fatPerKg = clampMacroRatio(state.fatPerKg, 0.6, 1.5, 0.9);
+      }
+    }
+
+    function calculateMacrosByBodyweight(targetCal, weightKg, proteinPerKg = state.proteinPerKg, fatPerKg = state.fatPerKg) {
+      const w = Math.max(35, Number(weightKg) || Number(getLatestBodyWeight()) || Number(state.body?.weight) || 70);
+      const pRatio = clampMacroRatio(proteinPerKg, 1.4, 3.0, 2.2);
+      const fRatio = clampMacroRatio(fatPerKg, 0.6, 1.5, 0.9);
+      const reqCal = Math.max(0, Math.round(Number(targetCal) || 0));
+
+      const p = Math.round(w * pRatio);
+      const f = Math.round(w * fRatio);
+      const basePFCal = p * 4 + f * 9;
+      const c = Math.max(0, Math.round((reqCal - basePFCal) / 4));
+      const cal = basePFCal + c * 4;
+
+      return { cal, p, f, c, proteinPerKg: pRatio, fatPerKg: fRatio, weightKg: w };
+    }
+    window.calculateMacrosByBodyweight = calculateMacrosByBodyweight;
 
     function openMetabolismModal() {
       const modal = document.getElementById("metabolismModal");
@@ -13809,7 +13893,8 @@
     }
 
     function saveMorningWeight() {
-      const val = parseFloat(document.getElementById("morningWeightInput").value);
+      const rawStr = String(document.getElementById("morningWeightInput")?.value || "").replace(",", ".");
+      const val = parseFloat(rawStr);
       if (!val || val < 35 || val > 220) {
         showToast("Введите корректный вес", true);
         return;
@@ -13818,25 +13903,56 @@
       const todayKey = getTodayKey();
       if (!Array.isArray(state.weightLogs)) state.weightLogs = [];
 
-      const existingIdx = state.weightLogs.findIndex(l => l.date === todayKey);
+      const existingIdx = state.weightLogs.findIndex(l => l && l.date === todayKey);
       if (existingIdx >= 0) {
         state.weightLogs[existingIdx].weight = w;
       } else {
         state.weightLogs.push({ date: todayKey, weight: w });
       }
-      state.weightLogs.sort((a, b) => a.date.localeCompare(b.date));
+      state.weightLogs = getSortedValidWeightLogs(state.weightLogs);
       if (!state.body) state.body = {};
       state.body.weight = w;
 
       saveState();
       renderAll();
       renderMetabolismAnalysis();
+      syncNativeWidget();
       showToast(`✓ Вес ${w} кг сохранен`);
     }
 
+    function deleteWeightLogEntry(dateStr, weightVal) {
+      if (!Array.isArray(state.weightLogs) || state.weightLogs.length === 0) return;
+      let idx = state.weightLogs.findIndex(l => l && l.date === dateStr && Math.abs(Number(l.weight) - Number(weightVal)) < 0.05);
+      if (idx === -1) {
+        idx = state.weightLogs.findIndex(l => l && l.date === dateStr);
+      }
+      if (idx === -1) return;
+
+      state.weightLogs.splice(idx, 1);
+      state.weightLogs = getSortedValidWeightLogs(state.weightLogs);
+
+      if (!state.body) state.body = {};
+      const newestW = state.weightLogs.length > 0 ? state.weightLogs[state.weightLogs.length - 1].weight : null;
+      state.body.weight = newestW;
+
+      const input = document.getElementById("morningWeightInput");
+      if (input) {
+        input.value = newestW !== null ? newestW : "";
+      }
+
+      saveState();
+      renderAll();
+      renderMetabolismAnalysis();
+      syncNativeWidget();
+      if (typeof haptic === "function") haptic("light");
+      showToast(`Замер ${weightVal} кг удален`);
+    }
+    window.deleteWeightLogEntry = deleteWeightLogEntry;
+
     function getBodyFormulaBaseline(wOverride) {
-      const logs = (state.weightLogs || []).slice().sort((a, b) => a.date.localeCompare(b.date));
-      const latestW = wOverride || (logs.length > 0 ? Number(logs[logs.length - 1].weight) : null) || (state.body && Number(state.body.weight)) || 72;
+      ensurePersonalMacroRatios();
+      const logs = getSortedValidWeightLogs(state.weightLogs);
+      const latestW = Number(wOverride) || (logs.length > 0 ? Number(logs[logs.length - 1].weight) : 0) || (state.body && Number(state.body.weight)) || 70;
       const w = Math.max(35, latestW);
       const h = Math.max(120, (state.body && Number(state.body.height)) || 175);
       const a = Math.max(14, (state.body && Number(state.body.age)) || 20);
@@ -13846,18 +13962,179 @@
 
       const bmr = 10 * w + 6.25 * h - 5 * a + (sex === "male" ? 5 : -161);
       const tdee = bmr * act;
-      const targetCal = Math.round(tdee * goal);
-      const p = Math.round(w * (goal < 1.0 ? 2.0 : 1.85));
-      const f = Math.round(w * 0.95);
-      const c = Math.max(40, Math.round((targetCal - p * 4 - f * 9) / 4));
+      const rawTargetCal = Math.round(tdee * goal);
+      const macros = calculateMacrosByBodyweight(rawTargetCal, w, state.proteinPerKg, state.fatPerKg);
 
-      return { w, h, a, act, goal, sex, bmr, tdee, targetCal, p, f, c };
+      return { w, h, a, act, goal, sex, bmr, tdee, targetCal: macros.cal, p: macros.p, f: macros.f, c: macros.c };
+    }
+
+    function calculateMetabolismTdeeSummary() {
+      const logs = getSortedValidWeightLogs(state.weightLogs);
+      const fallbackCal = Number(state.targets?.cal) || 2000;
+      if (logs.length === 0) {
+        return {
+          logs: [],
+          hasData: false,
+          avgIntake: fallbackCal,
+          filledDaysCount: 0,
+          deltaW: 0,
+          rawSpanDays: 0,
+          spanDays: 14,
+          isShortSpan: true,
+          dailyEnergyDelta: 0,
+          estimatedRealTdee: null,
+          latestW: null
+        };
+      }
+
+      // 1. Средняя калорийность только по реально заполненным дням (>= 500 ккал), без вычитания шагов NEAT
+      const todayKey = getTodayKey();
+      const dayTotalsMap = {};
+      if (state.history && typeof state.history === "object") {
+        Object.keys(state.history).forEach(dKey => {
+          const items = state.history[dKey];
+          if (Array.isArray(items) && items.length > 0) {
+            const calSum = items.reduce((acc, it) => acc + (Number(it?.cal) || 0), 0);
+            if (calSum >= 500) {
+              dayTotalsMap[dKey] = calSum;
+            }
+          }
+        });
+      }
+      if (Array.isArray(state.todayItems) && state.todayItems.length > 0) {
+        const todayCalSum = state.todayItems.reduce((acc, it) => acc + (Number(it?.cal) || 0), 0);
+        if (todayCalSum >= 500) {
+          dayTotalsMap[todayKey] = todayCalSum;
+        }
+      }
+
+      const validDayKeys = Object.keys(dayTotalsMap).sort().slice(-14);
+      const filledDaysCount = validDayKeys.length;
+      let avgIntake = fallbackCal;
+      if (filledDaysCount > 0) {
+        const totalCal = validDayKeys.reduce((acc, k) => acc + dayTotalsMap[k], 0);
+        avgIntake = Math.round(totalCal / filledDaysCount);
+      }
+
+      // 2. Хронологическое окно замеров веса (от старых к новым, до 14 дней, защита от < 4 дней и деления на 0)
+      const lastEntry = logs[logs.length - 1];
+      const latestW = lastEntry.weight;
+      let deltaW = 0;
+      let rawSpanDays = 0;
+      let spanDays = 14;
+
+      if (logs.length >= 2) {
+        const lastDateMs = new Date(lastEntry.date + "T00:00:00").getTime();
+        let firstEntry = logs.find(l => {
+          const ms = new Date(l.date + "T00:00:00").getTime();
+          const diff = Math.round((lastDateMs - ms) / 86400000);
+          return Number.isFinite(diff) && diff <= 14;
+        }) || logs[0];
+
+        let diffDays = Math.round((lastDateMs - new Date(firstEntry.date + "T00:00:00").getTime()) / 86400000);
+        if ((!Number.isFinite(diffDays) || diffDays < 4) && logs[0] !== firstEntry) {
+          for (let i = logs.length - 2; i >= 0; i--) {
+            const dMs = new Date(logs[i].date + "T00:00:00").getTime();
+            const dDiff = Math.round((lastDateMs - dMs) / 86400000);
+            if (Number.isFinite(dDiff) && dDiff >= 4) {
+              firstEntry = logs[i];
+              diffDays = dDiff;
+              break;
+            }
+          }
+        }
+
+        if (!Number.isFinite(diffDays) || diffDays < 0) diffDays = 0;
+        rawSpanDays = diffDays;
+        deltaW = round1(lastEntry.weight - firstEntry.weight);
+        spanDays = Math.max(4, rawSpanDays);
+      }
+
+      const isShortSpan = logs.length < 2 || rawSpanDays < 4;
+      const dailyEnergyDelta = logs.length >= 2 ? Math.round((deltaW * 7700) / spanDays) : 0;
+      const estimatedRealTdee = Math.max(1200, Math.round(avgIntake - dailyEnergyDelta));
+
+      return {
+        logs,
+        hasData: true,
+        avgIntake,
+        filledDaysCount,
+        deltaW,
+        rawSpanDays,
+        spanDays,
+        isShortSpan,
+        dailyEnergyDelta,
+        estimatedRealTdee,
+        latestW
+      };
+    }
+    window.calculateMetabolismTdeeSummary = calculateMetabolismTdeeSummary;
+
+    function computeSmartAdjustedTargets(deltaCal) {
+      ensurePersonalMacroRatios();
+      const latestW = Number(getLatestBodyWeight()) || Number(state.body?.weight) || 70;
+      const formula = getBodyFormulaBaseline(latestW);
+      const isBulking = formula.goal >= 1.0;
+      const safeFloor = isBulking ? Math.round(formula.tdee - 100) : Math.round(formula.bmr);
+
+      const curCal = Number(state.targets?.cal) || formula.targetCal;
+      const curP = Number(state.targets?.p) || formula.p;
+      const curF = Number(state.targets?.f) || formula.f;
+      const curC = Number(state.targets?.c) || formula.c;
+
+      const requestedCal = deltaCal < 0
+        ? Math.max(safeFloor, curCal + deltaCal)
+        : (curCal + deltaCal);
+
+      let p, f, c, finalCal;
+      if (state.goalCalcMode === "manual") {
+        p = curP;
+        f = curF;
+        c = Math.max(0, Math.round((requestedCal - (p * 4 + f * 9)) / 4));
+        finalCal = p * 4 + f * 9 + c * 4;
+      } else {
+        const calc = calculateMacrosByBodyweight(requestedCal, latestW, state.proteinPerKg, state.fatPerKg);
+        p = calc.p;
+        f = calc.f;
+        c = calc.c;
+        finalCal = calc.cal;
+      }
+
+      return {
+        curCal,
+        curP,
+        curF,
+        curC,
+        requestedCal,
+        cal: finalCal,
+        p,
+        f,
+        c,
+        latestW,
+        formula
+      };
+    }
+    window.computeSmartAdjustedTargets = computeSmartAdjustedTargets;
+
+    function renderAdaptPreviewHtml(deltaCal) {
+      const prev = computeSmartAdjustedTargets(deltaCal);
+      const pStr = prev.p === prev.curP ? `Б ${prev.p}` : `Б ${prev.curP} → ${prev.p}`;
+      const fStr = prev.f === prev.curF ? `Ж ${prev.f}` : `Ж ${prev.curF} → ${prev.f}`;
+      const cStr = prev.c === prev.curC ? `У ${prev.c} г` : `У ${prev.curC} → ${prev.c} г`;
+      return `
+        <div class="px-2.5 py-1.5 rounded-xl bg-white/[0.03] border border-white/[0.07] text-[11px] mono text-zinc-300 text-center leading-snug">
+          <span class="text-white font-semibold">${prev.curCal} → ${prev.cal} ккал</span>
+          <span class="text-zinc-500"> · </span>
+          <span>(${pStr} · ${fStr} · <strong class="text-white">${cStr}</strong>)</span>
+        </div>
+      `;
     }
 
     function renderMetabolismAnalysis() {
       const verdictBox = document.getElementById("smartTdeeVerdictBox");
       const logsList = document.getElementById("weightLogsList");
-      const logs = (state.weightLogs || []).slice().sort((a, b) => a.date.localeCompare(b.date));
+      const summary = calculateMetabolismTdeeSummary();
+      const logs = summary.logs;
 
       if (logs.length === 0) {
         if (verdictBox) {
@@ -13881,42 +14158,7 @@
         return;
       }
 
-      // Считаем среднюю калорийность по истории (до 14 дней)
-      const allDays = Object.assign({}, state.history || {});
-      if (state.todayItems && state.todayItems.length > 0) {
-        allDays[getTodayKey()] = state.todayItems;
-      }
-      const dayKeys = Object.keys(allDays).sort().slice(-14);
-      let avgIntake = Number(state.targets?.cal) || 2000;
-      if (dayKeys.length > 0) {
-        let sum = 0;
-        dayKeys.forEach(k => {
-          (allDays[k] || []).forEach(it => { sum += Number(it.cal) || 0; });
-        });
-        const rawAvg = Math.round(sum / dayKeys.length);
-        if (rawAvg > 1100) avgIntake = rawAvg;
-      }
-
-      let deltaW = 0;
-      let spanDays = 14;
-      if (logs.length >= 2) {
-        const firstEntry = logs[Math.max(0, logs.length - 7)];
-        const lastEntry = logs[logs.length - 1];
-        deltaW = round1(lastEntry.weight - firstEntry.weight);
-        if (firstEntry.date && lastEntry.date) {
-          const d1 = new Date(firstEntry.date + "T00:00:00");
-          const d2 = new Date(lastEntry.date + "T00:00:00");
-          const diffDays = Math.round((d2 - d1) / 86400000);
-          if (Number.isFinite(diffDays) && diffDays >= 1) {
-            spanDays = Math.max(3, diffDays);
-          }
-        }
-      }
-
-      // 1 кг ткани ≈ 7700 ккал за реальный интервал дней
-      const dailyEnergyDelta = Math.round((deltaW * 7700) / spanDays);
-      const estimatedRealTdee = Math.max(1400, Math.round(avgIntake - dailyEnergyDelta));
-      const latestW = logs[logs.length - 1].weight;
+      const { deltaW, rawSpanDays, isShortSpan, avgIntake, filledDaysCount, estimatedRealTdee, latestW } = summary;
       const formula = getBodyFormulaBaseline(latestW);
       const goalMode = formula.goal;
       const isBulking = goalMode > 1.05;
@@ -13946,16 +14188,16 @@
           </div>
         `;
       } else if (isAlreadyAdjusted) {
-        // Калибровка уже активна — результат зафиксирован, кнопки для повторного спам-понижения нет
+        const curT = state.targets || {};
         adviceHtml = `
           <div class="space-y-2">
             <div class="text-xs text-zinc-300 leading-relaxed">
-              Динамика веса: <strong class="text-white mono">${deltaW >= 0 ? "+" + deltaW : deltaW} кг</strong>.
+              Динамика веса за ${Math.max(1, rawSpanDays)} дн.: <strong class="text-white mono">${deltaW >= 0 ? "+" + deltaW : deltaW} кг</strong>.
             </div>
             <div class="p-2.5 rounded-xl bg-white/[0.04] border border-white/10 flex items-center justify-between gap-2">
-              <div>
+              <div class="min-w-0">
                 <div class="text-[11px] font-semibold text-white">Калораж адаптирован (${adj.deltaCal > 0 ? "+" : ""}${adj.deltaCal} ккал)</div>
-                <div class="text-[10px] text-zinc-400 mt-0.5">Текущая цель: <strong class="mono text-white">${state.targets?.cal || adj.appliedCal} ккал</strong> · Зафиксировано</div>
+                <div class="text-[10px] text-zinc-400 mt-0.5 mono truncate">${curT.cal || adj.appliedCal} ккал · Б ${curT.p || "—"} · Ж ${curT.f || "—"} · У ${curT.c || "—"} г</div>
               </div>
               <button type="button" onclick="revertSmartCalorieAdjustment()" class="text-[10.5px] px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/15 text-zinc-300 font-semibold transition active:scale-95 shrink-0">
                 Сброс
@@ -13964,110 +14206,138 @@
             <div class="text-[10.5px] text-zinc-500 text-center">Следующий чек-ин динамики — через 7–14 дней новых замеров.</div>
           </div>
         `;
+      } else if (isShortSpan) {
+        adviceHtml = `
+          <div class="text-xs text-zinc-400 leading-relaxed">
+            Сдвиг веса <strong class="text-white mono">${deltaW >= 0 ? "+" : ""}${deltaW} кг</strong> за <strong class="text-white mono">${rawSpanDays} дн.</strong> Для защиты от водных колебаний адаптация калоража включается от 4 дней замеров.
+          </div>
+        `;
       } else if (isBulking && deltaW > 0.8) {
-        // Набор: вес растет быстрее плана (+1.7 кг) -> разовая аккуратная корректировка профицита
-        const safeFloor = Math.round(formula.tdee - 100);
-        const suggestedCal = Math.max(safeFloor, (Number(state.targets?.cal) || formula.targetCal) - 120);
+        const prev = computeSmartAdjustedTargets(-120);
         adviceHtml = `
           <div class="space-y-2">
             <div class="text-xs text-zinc-300 leading-relaxed">
-              Вес вырос на <strong class="text-white mono">+${deltaW} кг</strong>. Чтобы набирать чисто без лишней воды и жира, рекомендуется скорректировать профицит.
+              Вес вырос на <strong class="text-white mono">+${deltaW} кг</strong> за ${rawSpanDays} дн. Чтобы набирать чисто без лишней воды и жира, рекомендуется скорректировать профицит.
             </div>
+            ${renderAdaptPreviewHtml(-120)}
             <button type="button" onclick="applySmartCalorieAdjustment(-120)" class="w-full py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-white font-semibold text-xs border border-white/10 transition active:scale-95 flex items-center justify-center gap-1.5">
-              <span>Скорректировать цель на -120 ккал (до ${suggestedCal} ккал)</span>
+              <span>Скорректировать цель (до ${prev.cal} ккал)</span>
             </button>
           </div>
         `;
       } else if (isBulking && deltaW <= 0.1) {
-        // Набор: вес стоит -> разовая корректировка вверх
-        const suggestedCal = (Number(state.targets?.cal) || formula.targetCal) + 150;
+        const prev = computeSmartAdjustedTargets(150);
         adviceHtml = `
           <div class="space-y-2">
             <div class="text-xs text-zinc-300 leading-relaxed">
-              Сдвиг веса <strong class="text-white mono">${deltaW >= 0 ? "+" : ""}${deltaW} кг</strong>. На наборе вес стоит — реальный расход выше расчетного.
+              Сдвиг веса <strong class="text-white mono">${deltaW >= 0 ? "+" : ""}${deltaW} кг</strong> за ${rawSpanDays} дн. На наборе вес стоит — реальный расход выше расчетного.
             </div>
+            ${renderAdaptPreviewHtml(150)}
             <button type="button" onclick="applySmartCalorieAdjustment(150)" class="w-full py-2.5 rounded-xl accent-btn text-xs font-semibold transition active:scale-95 flex items-center justify-center gap-1.5">
-              <span>Добавить +150 ккал к цели (до ${suggestedCal} ккал)</span>
+              <span>Добавить +150 ккал в углеводы (до ${prev.cal} ккал)</span>
             </button>
           </div>
         `;
       } else if (isCutting && deltaW < -1.2) {
-        // Сушка: вес падает слишком быстро -> поднять калории для защиты мышц
-        const suggestedCal = (Number(state.targets?.cal) || formula.targetCal) + 120;
+        const prev = computeSmartAdjustedTargets(120);
         adviceHtml = `
           <div class="space-y-2">
             <div class="text-xs text-zinc-300 leading-relaxed">
-              Вес падает слишком быстро (<strong class="text-white mono">${deltaW} кг</strong>). Чтобы защитить мышцы, рекомендуется слегка поднять калории.
+              Вес падает слишком быстро (<strong class="text-white mono">${deltaW} кг</strong> за ${rawSpanDays} дн.). Чтобы защитить мышцы, рекомендуется слегка поднять углеводы.
             </div>
+            ${renderAdaptPreviewHtml(120)}
             <button type="button" onclick="applySmartCalorieAdjustment(120)" class="w-full py-2.5 rounded-xl accent-btn text-xs font-semibold transition active:scale-95 flex items-center justify-center gap-1.5">
-              <span>Добавить +120 ккал (до ${suggestedCal} ккал)</span>
+              <span>Добавить +120 ккал в углеводы (до ${prev.cal} ккал)</span>
             </button>
           </div>
         `;
       } else if (isCutting && deltaW >= -0.1) {
-        // Сушка: плато -> аккуратный срез калорий
-        const safeFloor = Math.round(formula.bmr);
-        const suggestedCal = Math.max(safeFloor, (Number(state.targets?.cal) || formula.targetCal) - 120);
+        const prev = computeSmartAdjustedTargets(-120);
         adviceHtml = `
           <div class="space-y-2">
             <div class="text-xs text-zinc-300 leading-relaxed">
-              Вес стоит на месте (<strong class="text-white mono">${deltaW >= 0 ? "+" : ""}${deltaW} кг</strong>). Метаболизм адаптировался — можно мягко урезать дефицит.
+              Вес стоит на месте (<strong class="text-white mono">${deltaW >= 0 ? "+" : ""}${deltaW} кг</strong> за ${rawSpanDays} дн.). Метаболизм адаптировался — можно мягко урезать углеводы.
             </div>
+            ${renderAdaptPreviewHtml(-120)}
             <button type="button" onclick="applySmartCalorieAdjustment(-120)" class="w-full py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-white font-semibold text-xs border border-white/10 transition active:scale-95 flex items-center justify-center gap-1.5">
-              <span>Снизить норму на -120 ккал (до ${suggestedCal} ккал)</span>
+              <span>Снизить норму (до ${prev.cal} ккал)</span>
             </button>
           </div>
         `;
       } else {
         adviceHtml = `
           <div class="text-xs text-zinc-300 leading-relaxed">
-            Динамика веса <strong class="text-white mono">${deltaW >= 0 ? "+" : ""}${deltaW} кг</strong> — темп идет строго по плану!
+            Динамика веса <strong class="text-white mono">${deltaW >= 0 ? "+" : ""}${deltaW} кг</strong> за ${rawSpanDays} дн. — темп идет строго по плану!
           </div>
         `;
       }
 
-      verdictBox.innerHTML = `
-        <div class="flex items-center justify-between text-xs">
-          <span class="text-zinc-400">Оценка реального расхода (TDEE):</span>
-          <span class="mono font-bold text-white">${estimatedRealTdee} ккал/день</span>
-        </div>
-        <div class="flex items-center justify-between text-xs">
-          <span class="text-zinc-400">Текущая цель в приложении:</span>
-          <span class="mono font-bold" style="color:var(--accent-cal)">${state.targets?.cal || 2000} ккал</span>
-        </div>
-        <div class="pt-2 border-t border-white/10">${adviceHtml}</div>
-      `;
+      if (verdictBox) {
+        verdictBox.innerHTML = `
+          <div class="flex items-center justify-between text-xs">
+            <span class="text-zinc-400">Оценка реального расхода (TDEE):</span>
+            <span class="mono font-bold text-white">${estimatedRealTdee} ккал/день</span>
+          </div>
+          <div class="flex items-center justify-between text-xs">
+            <span class="text-zinc-400">Средний рацион (${filledDaysCount > 0 ? filledDaysCount + " дн." : "цель"}):</span>
+            <span class="mono text-zinc-300">${avgIntake} ккал/день</span>
+          </div>
+          <div class="flex items-center justify-between text-xs">
+            <span class="text-zinc-400">Текущая цель КБЖУ:</span>
+            <span class="mono font-bold" style="color:var(--accent-cal)">${state.targets?.cal || 2000} ккал <span class="text-zinc-400 font-normal text-[10.5px]">(${state.targets?.p || 0}/${state.targets?.f || 0}/${state.targets?.c || 0})</span></span>
+          </div>
+          <div class="pt-2 border-t border-white/10">${adviceHtml}</div>
+        `;
+      }
 
-      logsList.innerHTML = logs.slice().reverse().map(l => `
-        <div class="py-2 flex items-center justify-between">
-          <span class="text-zinc-400 mono">${formatHumanDate(l.date)}</span>
-          <span class="font-bold mono text-white">${l.weight} кг</span>
-        </div>
-      `).join("");
+      if (logsList) {
+        logsList.innerHTML = logs.slice().reverse().map(l => `
+          <div class="py-2 flex items-center justify-between gap-2">
+            <span class="text-zinc-400 mono">${formatHumanDate(l.date)}</span>
+            <div class="flex items-center gap-2">
+              <span class="font-bold mono text-white">${l.weight} кг</span>
+              <button
+                type="button"
+                onclick="deleteWeightLogEntry('${escapeHtml(l.date)}', ${Number(l.weight)})"
+                class="w-6 h-6 rounded-lg bg-white/[0.04] hover:bg-red-500/15 text-zinc-500 hover:text-red-400 active:scale-90 transition flex items-center justify-center text-[11px] leading-none"
+                title="Удалить замер"
+                aria-label="Удалить замер ${l.weight} кг"
+              >✕</button>
+            </div>
+          </div>
+        `).join("");
+      }
     }
 
     function applySmartCalorieAdjustment(deltaCal) {
-      const logs = (state.weightLogs || []).slice().sort((a, b) => a.date.localeCompare(b.date));
-      const latestW = (logs.length > 0 ? Number(logs[logs.length - 1].weight) : null) || (state.body && Number(state.body.weight)) || 72;
-      const formula = getBodyFormulaBaseline(latestW);
-      const isBulking = formula.goal >= 1.0;
+      const prev = computeSmartAdjustedTargets(deltaCal);
+      const preAdaptTargets = (state.smartAdjustment && state.smartAdjustment.applied && state.smartAdjustment.preAdaptTargets && Number(state.smartAdjustment.preAdaptTargets.cal) > 0)
+        ? { ...state.smartAdjustment.preAdaptTargets }
+        : {
+            cal: prev.curCal,
+            p: prev.curP,
+            f: prev.curF,
+            c: prev.curC
+          };
 
-      // Безопасный порог: на наборе не опускаемся ниже TDEE-100, на сушке не ниже BMR
-      const safeFloor = isBulking ? Math.round(formula.tdee - 100) : Math.round(formula.bmr);
-      const currentCal = Number(state.targets?.cal) || formula.targetCal;
-      const newCal = Math.max(safeFloor, currentCal + deltaCal);
+      state.targets = { cal: prev.cal, p: prev.p, f: prev.f, c: prev.c };
+      if (state.mealPlanTemplate && typeof state.mealPlanTemplate === "object" && state.mealPlanTemplate.targetMacros) {
+        state.mealPlanTemplate.targetMacros = {
+          cal: prev.cal,
+          p: prev.p,
+          f: prev.f,
+          c: prev.c
+        };
+      }
 
-      const p = Math.round(formula.w * (formula.goal < 1.0 ? 2.0 : 1.85));
-      const f = Math.round(formula.w * 0.95);
-      const c = Math.max(50, Math.round((newCal - p * 4 - f * 9) / 4));
-
-      state.targets = { cal: newCal, p, f, c };
       state.smartAdjustment = {
         date: getTodayKey(),
-        weight: Number(latestW),
-        deltaCal: deltaCal,
-        baselineCal: formula.targetCal,
-        appliedCal: newCal,
+        weight: Number(prev.latestW),
+        deltaCal: prev.cal - preAdaptTargets.cal,
+        requestedDeltaCal: deltaCal,
+        baselineCal: preAdaptTargets.cal,
+        appliedCal: prev.cal,
+        preAdaptTargets,
         applied: true
       };
 
@@ -14075,21 +14345,43 @@
       renderAll();
       renderMetabolismAnalysis();
       syncNativeWidget();
-      showToast(`✓ Цель адаптирована: ${newCal} ккал (${c}г углей)`);
+      showToast(`✓ Цель адаптирована: ${prev.cal} ккал (Б ${prev.p} · Ж ${prev.f} · У ${prev.c}г)`);
     }
 
     function revertSmartCalorieAdjustment() {
-      const logs = (state.weightLogs || []).slice().sort((a, b) => a.date.localeCompare(b.date));
-      const latestW = (logs.length > 0 ? Number(logs[logs.length - 1].weight) : null) || (state.body && Number(state.body.weight)) || 72;
-      const formula = getBodyFormulaBaseline(latestW);
+      const adj = state.smartAdjustment;
+      let restored = null;
+      if (adj && adj.preAdaptTargets && Number(adj.preAdaptTargets.cal) > 0) {
+        restored = {
+          cal: Math.round(Number(adj.preAdaptTargets.cal)),
+          p: Math.round(Number(adj.preAdaptTargets.p) || 140),
+          f: Math.round(Number(adj.preAdaptTargets.f) || 65),
+          c: Math.max(0, Math.round(Number(adj.preAdaptTargets.c) || 0))
+        };
+      } else {
+        const latestW = Number(getLatestBodyWeight()) || Number(state.body?.weight) || 70;
+        const formula = getBodyFormulaBaseline(latestW);
+        if (state.goalCalcMode === "manual" && adj && Number(adj.baselineCal) > 0) {
+          const p = Number(state.targets?.p) || formula.p;
+          const f = Number(state.targets?.f) || formula.f;
+          const c = Math.max(0, Math.round((Number(adj.baselineCal) - (p * 4 + f * 9)) / 4));
+          restored = { cal: p * 4 + f * 9 + c * 4, p, f, c };
+        } else {
+          restored = { cal: formula.targetCal, p: formula.p, f: formula.f, c: formula.c };
+        }
+      }
 
-      state.targets = { cal: formula.targetCal, p: formula.p, f: formula.f, c: formula.c };
+      state.targets = restored;
+      if (state.mealPlanTemplate && typeof state.mealPlanTemplate === "object" && state.mealPlanTemplate.targetMacros) {
+        state.mealPlanTemplate.targetMacros = { ...restored };
+      }
       state.smartAdjustment = null;
 
       saveState();
       renderAll();
       renderMetabolismAnalysis();
-      showToast(`✓ Возвращена базовая формула: ${formula.targetCal} ккал`);
+      syncNativeWidget();
+      showToast(`✓ Адаптация сброшена: ${restored.cal} ккал (Б ${restored.p} · Ж ${restored.f} · У ${restored.c}г)`);
     }
 
     // =========================================================================
@@ -17906,6 +18198,7 @@
         }
         // Защита и восстановление: если калораж был сбит спамом до неадекватных <= 1500 ккал на наборе массы (только в auto-режиме)
         const hasExistingWeight = (Array.isArray(state.weightLogs) && state.weightLogs.length > 0 && Number(state.weightLogs[state.weightLogs.length - 1].weight)) || (state.body && Number(state.body.weight));
+        ensurePersonalMacroRatios();
         if (state.goalCalcMode === "auto" && hasExistingWeight && state.targets && Number(state.targets.cal) <= 1500) {
           const latestW = hasExistingWeight;
           const h = (state.body && Number(state.body.height)) || 175;
@@ -17918,18 +18211,15 @@
             const bmr = 10 * latestW + 6.25 * h - 5 * a + (sex === "male" ? 5 : -161);
             const tdee = bmr * act;
             const baseCal = Math.round(tdee * goal);
-            // Аккуратная разовая коррекция профицита (-120 ккал)
             const recoveredCal = Math.max(Math.round(tdee - 100), Math.round(baseCal - 120));
-            const recP = Math.round(latestW * 1.85);
-            const recF = Math.round(latestW * 0.95);
-            const recC = Math.max(50, Math.round((recoveredCal - recP * 4 - recF * 9) / 4));
-            state.targets = { cal: recoveredCal, p: recP, f: recF, c: recC };
+            const rec = calculateMacrosByBodyweight(recoveredCal, latestW, state.proteinPerKg, state.fatPerKg);
+            state.targets = { cal: rec.cal, p: rec.p, f: rec.f, c: rec.c };
             state.smartAdjustment = {
               date: getTodayKey(),
               weight: latestW,
               deltaCal: -120,
               baselineCal: baseCal,
-              appliedCal: recoveredCal
+              appliedCal: rec.cal
             };
           }
         }
@@ -17981,6 +18271,7 @@
         if (!Array.isArray(state.weightLogs)) {
           state.weightLogs = [];
         }
+        ensurePersonalMacroRatios();
         if (!state.workout || !state.workout.programs) {
           state.workout = {
             lastMondayKey: getMondayKey(),
@@ -23711,14 +24002,15 @@
         document.getElementById("inputTargetP").value = hasCustomTargets ? state.targets.p : "";
         document.getElementById("inputTargetF").value = hasCustomTargets ? state.targets.f : "";
         document.getElementById("inputTargetC").value = hasCustomTargets ? state.targets.c : "";
-        if (state.body && (state.body.weight || state.body.height || state.body.age)) {
-          document.getElementById("calcWeight").value = state.body.weight || "";
-          document.getElementById("calcHeight").value = state.body.height || "";
-          document.getElementById("calcAge").value = state.body.age || "";
-          document.getElementById("calcActivity").value = String(state.body.activity || 1.55);
-          document.getElementById("calcGoalMode").value = String(state.body.goalMode || 1.12);
+        const latestKnownW = (typeof getLatestBodyWeight === "function" && getLatestBodyWeight()) || (state.body && state.body.weight) || "";
+        if ((state.body && (state.body.weight || state.body.height || state.body.age)) || latestKnownW) {
+          document.getElementById("calcWeight").value = latestKnownW;
+          document.getElementById("calcHeight").value = state.body?.height || "";
+          document.getElementById("calcAge").value = state.body?.age || "";
+          document.getElementById("calcActivity").value = String(state.body?.activity || 1.55);
+          document.getElementById("calcGoalMode").value = String(state.body?.goalMode || 1.12);
           syncCustomSelectLabels();
-          setSex(state.body.sex || "male", true);
+          setSex(state.body?.sex || "male", true);
         } else {
           document.getElementById("calcWeight").value = "";
           document.getElementById("calcHeight").value = "";
@@ -23929,6 +24221,71 @@
       if (!skipRecalc) recalcGoalsFromBody();
     }
 
+    function getEffectiveGoalsWeight() {
+      const rawInputW = Number(document.getElementById("calcWeight")?.value);
+      if (state.goalCalcMode === "auto" && rawInputW >= 35) return round1(rawInputW);
+      const latestLogged = typeof getLatestBodyWeight === "function" ? Number(getLatestBodyWeight()) : 0;
+      if (latestLogged >= 35) return round1(latestLogged);
+      if (rawInputW >= 35) return round1(rawInputW);
+      const bodyW = Number(state.body?.weight);
+      if (bodyW >= 35) return round1(bodyW);
+      return 70;
+    }
+
+    function syncMacroRatioInputsUI() {
+      if (typeof ensurePersonalMacroRatios === "function") ensurePersonalMacroRatios();
+      const pInp = document.getElementById("inputProteinPerKg");
+      const fInp = document.getElementById("inputFatPerKg");
+      const wLbl = document.getElementById("macroRatioWeightLabel");
+      if (pInp) pInp.value = Number((Number(state.proteinPerKg) || 2.2).toFixed(2));
+      if (fInp) fInp.value = Number((Number(state.fatPerKg) || 0.9).toFixed(2));
+      if (wLbl) wLbl.textContent = `${getEffectiveGoalsWeight()} кг`;
+    }
+
+    function applyCurrentMacroRatiosToInputs() {
+      if (state.goalCalcMode === "auto") {
+        recalcGoalsFromBody(true);
+        return;
+      }
+      const w = getEffectiveGoalsWeight();
+      const curCal = Number(document.getElementById("inputTargetCal")?.value) || Number(state.targets?.cal) || getBodyFormulaBaseline(w).targetCal;
+      const m = calculateMacrosByBodyweight(curCal, w, state.proteinPerKg, state.fatPerKg);
+      document.getElementById("inputTargetCal").value = m.cal;
+      document.getElementById("inputTargetP").value = m.p;
+      document.getElementById("inputTargetF").value = m.f;
+      document.getElementById("inputTargetC").value = m.c;
+      updateMacroSumCheck();
+    }
+
+    function stepMacroRatio(kind, delta) {
+      if (typeof ensurePersonalMacroRatios === "function") ensurePersonalMacroRatios();
+      if (kind === "p") {
+        const cur = Number(state.proteinPerKg) || 2.2;
+        const stepped = Math.round((cur + delta) * 10) / 10;
+        state.proteinPerKg = clampMacroRatio(stepped, 1.4, 3.0, 2.2);
+      } else if (kind === "f") {
+        const cur = Number(state.fatPerKg) || 0.9;
+        const stepped = Math.round((cur + delta) * 20) / 20;
+        state.fatPerKg = clampMacroRatio(stepped, 0.6, 1.5, 0.9);
+      }
+      syncMacroRatioInputsUI();
+      applyCurrentMacroRatiosToInputs();
+      if (typeof haptic === "function") haptic("selection");
+    }
+    window.stepMacroRatio = stepMacroRatio;
+
+    function onMacroRatioInputChange(kind, rawVal) {
+      const parsed = parseFloat(String(rawVal || "").replace(",", "."));
+      if (kind === "p") {
+        state.proteinPerKg = clampMacroRatio(parsed, 1.4, 3.0, state.proteinPerKg || 2.2);
+      } else if (kind === "f") {
+        state.fatPerKg = clampMacroRatio(parsed, 0.6, 1.5, state.fatPerKg || 0.9);
+      }
+      syncMacroRatioInputsUI();
+      applyCurrentMacroRatiosToInputs();
+    }
+    window.onMacroRatioInputChange = onMacroRatioInputChange;
+
     function setGoalCalcMode(mode, skipRecalc = false) {
       state.goalCalcMode = mode === "manual" ? "manual" : "auto";
       const isAuto = state.goalCalcMode === "auto";
@@ -23953,16 +24310,17 @@
         bodySec.classList.toggle("hidden", !isAuto);
       }
       if (btnFill) {
-        btnFill.classList.toggle("hidden", isAuto);
+        btnFill.classList.remove("hidden");
       }
       if (sub) {
         sub.textContent = isAuto
-          ? "Автоматически по формуле Миффлина — Сан-Жеора"
-          : "Ручной ввод суточных макронутриентов";
+          ? "Автоматически по формуле Миффлина и вашим г/кг"
+          : "Персональная норма КБЖУ и коэффициентов г/кг";
       }
 
+      syncMacroRatioInputsUI();
       if (isAuto && !skipRecalc) {
-        recalcGoalsFromBody();
+        recalcGoalsFromBody(true);
       } else {
         updateMacroSumCheck();
       }
@@ -23972,11 +24330,36 @@
       }
     }
 
-    function updateMacroSumCheck() {
+    function updateMacroSumCheck(fromMacroField = false) {
       const p = Number(document.getElementById("inputTargetP")?.value) || 0;
       const f = Number(document.getElementById("inputTargetF")?.value) || 0;
       const c = Number(document.getElementById("inputTargetC")?.value) || 0;
       const cal = Number(document.getElementById("inputTargetCal")?.value) || 0;
+      const w = getEffectiveGoalsWeight();
+
+      const wLbl = document.getElementById("macroRatioWeightLabel");
+      if (wLbl) wLbl.textContent = `${w} кг`;
+
+      const pKgEl = document.getElementById("actualPerKgP");
+      const fKgEl = document.getElementById("actualPerKgF");
+      const cKgEl = document.getElementById("actualPerKgC");
+      if (pKgEl) pKgEl.textContent = p > 0 ? `${Number((p / w).toFixed(1))} г/кг` : "— г/кг";
+      if (fKgEl) fKgEl.textContent = f > 0 ? `${Number((f / w).toFixed(2))} г/кг` : "— г/кг";
+      if (cKgEl) cKgEl.textContent = (p > 0 || f > 0 || c > 0) ? `${Number((c / w).toFixed(1))} г/кг` : "— г/кг";
+
+      if (fromMacroField && w >= 35) {
+        if (p > 0) {
+          state.proteinPerKg = clampMacroRatio(p / w, 1.4, 3.0, state.proteinPerKg || 2.2);
+          const pInp = document.getElementById("inputProteinPerKg");
+          if (pInp) pInp.value = Number(state.proteinPerKg.toFixed(2));
+        }
+        if (f > 0) {
+          state.fatPerKg = clampMacroRatio(f / w, 0.6, 1.5, state.fatPerKg || 0.9);
+          const fInp = document.getElementById("inputFatPerKg");
+          if (fInp) fInp.value = Number(state.fatPerKg.toFixed(2));
+        }
+      }
+
       const checkEl = document.getElementById("kbzhuMacroCheck");
       if (!checkEl) return;
       const sum = p * 4 + f * 9 + c * 4;
@@ -23986,7 +24369,7 @@
         return;
       }
       const diff = Math.abs(sum - cal);
-      if (cal > 0 && diff > 50) {
+      if (cal > 0 && diff > 15) {
         checkEl.textContent = `Сумма: ${sum} ккал (${sum > cal ? "+" : ""}${sum - cal})`;
         checkEl.className = "text-[10px] mono text-amber-400/90";
       } else {
@@ -23996,67 +24379,93 @@
     }
 
     function fillGoalsFromAutoCalc() {
+      if (typeof ensurePersonalMacroRatios === "function") ensurePersonalMacroRatios();
+      const latestW = getEffectiveGoalsWeight();
+      const pRaw = parseFloat(String(document.getElementById("inputProteinPerKg")?.value || state.proteinPerKg).replace(",", "."));
+      const fRaw = parseFloat(String(document.getElementById("inputFatPerKg")?.value || state.fatPerKg).replace(",", "."));
+      const pRatio = clampMacroRatio(pRaw, 1.4, 3.0, state.proteinPerKg || 2.2);
+      const fRatio = clampMacroRatio(fRaw, 0.6, 1.5, state.fatPerKg || 0.9);
+      state.proteinPerKg = pRatio;
+      state.fatPerKg = fRatio;
+
+      let baseCal = 0;
+      const typedCal = Number(document.getElementById("inputTargetCal")?.value) || 0;
+      if (state.goalCalcMode === "manual" && typedCal >= 800) {
+        baseCal = typedCal;
+      } else {
+        const rawH = document.getElementById("calcHeight")?.value;
+        const rawA = document.getElementById("calcAge")?.value;
+        const h = Math.max(120, Number(rawH) || (state.body && Number(state.body.height)) || 175);
+        const a = Math.max(14, Number(rawA) || (state.body && Number(state.body.age)) || 20);
+        const act = Number(document.getElementById("calcActivity")?.value) || (state.body && Number(state.body.activity)) || 1.55;
+        const goal = Number(document.getElementById("calcGoalMode")?.value) || (state.body && Number(state.body.goalMode)) || 1.12;
+        const sex = (state.body && state.body.sex) || "male";
+        const bmr = 10 * latestW + 6.25 * h - 5 * a + (sex === "male" ? 5 : -161);
+        baseCal = Math.round(bmr * act * goal);
+      }
+
+      const calcWInput = document.getElementById("calcWeight");
+      if (calcWInput && !calcWInput.value && latestW > 0) {
+        calcWInput.value = latestW;
+      }
+
+      const m = calculateMacrosByBodyweight(baseCal, latestW, pRatio, fRatio);
+      document.getElementById("inputTargetCal").value = m.cal;
+      document.getElementById("inputTargetP").value = m.p;
+      document.getElementById("inputTargetF").value = m.f;
+      document.getElementById("inputTargetC").value = m.c;
+      syncMacroRatioInputsUI();
+      updateMacroSumCheck();
+      showToast(`По весу (${latestW} кг): ${m.cal} ккал · Б ${m.p} / Ж ${m.f} / У ${m.c}`);
+    }
+
+    function recalcGoalsFromBody(forceApply = false) {
+      if (typeof ensurePersonalMacroRatios === "function") ensurePersonalMacroRatios();
       const rawW = document.getElementById("calcWeight")?.value;
       const rawH = document.getElementById("calcHeight")?.value;
       const rawA = document.getElementById("calcAge")?.value;
-      const w = Math.max(35, Number(rawW) || (state.body && state.body.weight) || 70);
-      const h = Math.max(120, Number(rawH) || (state.body && state.body.height) || 175);
-      const a = Math.max(14, Number(rawA) || (state.body && state.body.age) || 20);
-      const act = Number(document.getElementById("calcActivity")?.value) || (state.body && state.body.activity) || 1.55;
-      const goal = Number(document.getElementById("calcGoalMode")?.value) || (state.body && state.body.goalMode) || 1.12;
-      const sex = (state.body && state.body.sex) || "male";
 
-      const bmr = 10 * w + 6.25 * h - 5 * a + (sex === "male" ? 5 : -161);
-      const tdee = bmr * act;
-      const targetCal = Math.round(tdee * goal);
-      const p = Math.round(w * (goal < 1.0 ? 2.0 : 1.85));
-      const f = Math.round(w * 0.95);
-      const c = Math.max(40, Math.round((targetCal - p * 4 - f * 9) / 4));
-
-      document.getElementById("inputTargetCal").value = targetCal;
-      document.getElementById("inputTargetP").value = p;
-      document.getElementById("inputTargetF").value = f;
-      document.getElementById("inputTargetC").value = c;
-      updateMacroSumCheck();
-      showToast(`Рассчитано по телу: ${targetCal} ккал`);
-    }
-
-    function recalcGoalsFromBody() {
-      const rawW = document.getElementById("calcWeight").value;
-      const rawH = document.getElementById("calcHeight").value;
-      const rawA = document.getElementById("calcAge").value;
-
-      const w = Math.max(35, Number(rawW) || 70);
-      const h = Math.max(120, Number(rawH) || 175);
-      const a = Math.max(14, Number(rawA) || 20);
-      const act = Number(document.getElementById("calcActivity").value) || 1.55;
-      const goal = Number(document.getElementById("calcGoalMode").value) || 1.12;
+      const fallbackW = (typeof getLatestBodyWeight === "function" && getLatestBodyWeight()) || (state.body && Number(state.body.weight)) || 70;
+      const w = Math.max(35, Number(rawW) || fallbackW);
+      const h = Math.max(120, Number(rawH) || (state.body && Number(state.body.height)) || 175);
+      const a = Math.max(14, Number(rawA) || (state.body && Number(state.body.age)) || 20);
+      const act = Number(document.getElementById("calcActivity")?.value) || 1.55;
+      const goal = Number(document.getElementById("calcGoalMode")?.value) || 1.12;
       const sex = state.body?.sex || "male";
-      state.body = { sex, weight: Number(rawW) ? w : null, height: Number(rawH) ? h : null, age: Number(rawA) ? a : null, activity: act, goalMode: goal };
+      state.body = {
+        sex,
+        weight: Number(rawW) ? w : (state.body?.weight || null),
+        height: Number(rawH) ? h : (state.body?.height || null),
+        age: Number(rawA) ? a : (state.body?.age || null),
+        activity: act,
+        goalMode: goal
+      };
 
       const bmr = 10 * w + 6.25 * h - 5 * a + (sex === "male" ? 5 : -161);
       const tdee = bmr * act;
-      const targetCal = Math.round(tdee * goal);
-      const p = Math.round(w * (goal < 1.0 ? 2.0 : 1.85));
-      const f = Math.round(w * 0.95);
-      const c = Math.max(40, Math.round((targetCal - p * 4 - f * 9) / 4));
+      const rawTargetCal = Math.round(tdee * goal);
+      const m = calculateMacrosByBodyweight(rawTargetCal, w, state.proteinPerKg, state.fatPerKg);
 
       const summaryEl = document.getElementById("formulaLiveSummary");
-      if (summaryEl) summaryEl.textContent = `BMR = ${Math.round(bmr)} ккал → TDEE = ${Math.round(tdee)} ккал → Цель = ${targetCal} ккал`;
+      if (summaryEl) {
+        summaryEl.textContent = `BMR = ${Math.round(bmr)} ккал → TDEE = ${Math.round(tdee)} ккал → Цель = ${m.cal} ккал (Б ${m.p} · Ж ${m.f} · У ${m.c})`;
+      }
 
       if (state.goalCalcMode === "manual") {
         updateMacroSumCheck();
         return;
       }
 
-      if (!rawW && !rawH && !rawA) {
+      if (!forceApply && !rawW && !rawH && !rawA && !state.body?.weight) {
+        updateMacroSumCheck();
         return;
       }
 
-      document.getElementById("inputTargetCal").value = targetCal;
-      document.getElementById("inputTargetP").value = p;
-      document.getElementById("inputTargetF").value = f;
-      document.getElementById("inputTargetC").value = c;
+      document.getElementById("inputTargetCal").value = m.cal;
+      document.getElementById("inputTargetP").value = m.p;
+      document.getElementById("inputTargetF").value = m.f;
+      document.getElementById("inputTargetC").value = m.c;
+      syncMacroRatioInputsUI();
       updateMacroSumCheck();
     }
 
@@ -24081,16 +24490,25 @@
         goalMode: goal
       };
 
+      const pRatioRaw = parseFloat(String(document.getElementById("inputProteinPerKg")?.value || "").replace(",", "."));
+      const fRatioRaw = parseFloat(String(document.getElementById("inputFatPerKg")?.value || "").replace(",", "."));
+      if (Number.isFinite(pRatioRaw) && pRatioRaw > 0) {
+        state.proteinPerKg = clampMacroRatio(pRatioRaw, 1.4, 3.0, state.proteinPerKg || 2.2);
+      }
+      if (Number.isFinite(fRatioRaw) && fRatioRaw > 0) {
+        state.fatPerKg = clampMacroRatio(fRatioRaw, 0.6, 1.5, state.fatPerKg || 0.9);
+      }
+
       const cVal = Number(document.getElementById("inputTargetCal").value);
       const pVal = Number(document.getElementById("inputTargetP").value);
       const fVal = Number(document.getElementById("inputTargetF").value);
       const carbVal = Number(document.getElementById("inputTargetC").value);
 
       if (!state.targets) state.targets = {};
-      state.targets.cal = cVal > 0 ? cVal : (state.targets.cal || 2000);
-      state.targets.p = pVal > 0 ? pVal : (state.targets.p || 140);
-      state.targets.f = fVal > 0 ? fVal : (state.targets.f || 65);
-      state.targets.c = carbVal > 0 ? carbVal : (state.targets.c || 215);
+      state.targets.p = pVal > 0 ? Math.round(pVal) : (state.targets.p || 140);
+      state.targets.f = fVal > 0 ? Math.round(fVal) : (state.targets.f || 65);
+      state.targets.c = carbVal >= 0 && document.getElementById("inputTargetC").value !== "" ? Math.round(carbVal) : (state.targets.c || 215);
+      state.targets.cal = cVal > 0 ? Math.round(cVal) : (state.targets.p * 4 + state.targets.f * 9 + state.targets.c * 4);
 
       if (state.mealPlanTemplate && typeof state.mealPlanTemplate === "object") {
         state.mealPlanTemplate.targetMacros = {
@@ -25247,7 +25665,10 @@
     window.renderStackAndWeightStrip = function() {
       const banner = document.getElementById("smartMetabolismBanner");
       const strip = document.getElementById("stackAndWeightStrip");
-      const logs = (state.weightLogs || []).slice().sort((a, b) => a.date.localeCompare(b.date));
+      const summary = (typeof calculateMetabolismTdeeSummary === "function")
+        ? calculateMetabolismTdeeSummary()
+        : null;
+      const logs = summary ? summary.logs : (state.weightLogs || []).slice().sort((a, b) => a.date.localeCompare(b.date));
       const latestW = getLatestBodyWeight();
       let daysSinceLastLog = 0;
       if (logs.length > 0) {
@@ -25255,19 +25676,8 @@
         const nowD = new Date(getTodayKey() + "T00:00:00");
         daysSinceLastLog = Math.max(0, Math.round((nowD - lastD) / 86400000));
       }
-      let deltaW = 0;
-      let deltaSpanDays = 14;
-      if (logs.length >= 2) {
-        const firstEntry = logs[Math.max(0, logs.length - 7)];
-        const lastEntry = logs[logs.length - 1];
-        deltaW = round1(lastEntry.weight - firstEntry.weight);
-        if (firstEntry.date && lastEntry.date) {
-          const d1 = new Date(firstEntry.date + "T00:00:00");
-          const d2 = new Date(lastEntry.date + "T00:00:00");
-          const diffDays = Math.round((d2 - d1) / 86400000);
-          if (Number.isFinite(diffDays) && diffDays >= 1) deltaSpanDays = diffDays;
-        }
-      }
+      const deltaW = summary ? summary.deltaW : 0;
+      const deltaSpanDays = (summary && logs.length >= 2) ? Math.max(1, summary.rawSpanDays) : 14;
       const badge = logs.length === 0
         ? `<span class="text-[10px] font-medium px-2 py-0.5 rounded-full bg-white/[0.05] text-zinc-400">Первый замер</span>`
         : (daysSinceLastLog === 0
