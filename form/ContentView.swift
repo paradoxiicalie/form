@@ -799,6 +799,7 @@ struct WebView: UIViewRepresentable {
         config.userContentController.add(weakBridge, name: "iosBridge")
         
         let webView = WKWebView(frame: .zero, configuration: config)
+        FoodDatabaseManager.shared.warmUp()
         webView.uiDelegate = context.coordinator
         webView.navigationDelegate = context.coordinator
         webView.isOpaque = false
@@ -1133,6 +1134,56 @@ struct WebView: UIViewRepresentable {
                 executeNativeGeminiFetch(dict: dict, webView: message.webView)
                 return
             }
+            if action == "foodDbSearch" {
+                let reqId = dict["reqId"] as? String ?? ""
+                let query = dict["query"] as? String ?? ""
+                let limit = (dict["limit"] as? Int) ?? (dict["limit"] as? NSNumber)?.intValue ?? 25
+                let wv = message.webView
+                FoodDatabaseManager.shared.search(query: query, limit: limit) { items, elapsedMs in
+                    self.emitFoodDbResponse(
+                        reqId: reqId,
+                        payload: ["ok": true, "items": items, "elapsedMs": elapsedMs],
+                        webView: wv
+                    )
+                }
+                return
+            }
+            if action == "foodDbLookupBarcode" {
+                let reqId = dict["reqId"] as? String ?? ""
+                let barcode = dict["barcode"] as? String ?? ""
+                let wv = message.webView
+                FoodDatabaseManager.shared.lookupBarcode(barcode) { item in
+                    self.emitFoodDbResponse(
+                        reqId: reqId,
+                        payload: ["ok": true, "item": item ?? NSNull()],
+                        webView: wv
+                    )
+                }
+                return
+            }
+            if action == "foodDbUpsertUserProduct" {
+                let reqId = dict["reqId"] as? String ?? ""
+                let wv = message.webView
+                var productDict: [String: Any]? = dict["product"] as? [String: Any]
+                if productDict == nil,
+                   let jsonStr = dict["productJson"] as? String,
+                   let data = jsonStr.data(using: .utf8),
+                   let parsed = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+                    productDict = parsed
+                }
+                guard let payload = productDict else {
+                    if !reqId.isEmpty {
+                        emitFoodDbResponse(reqId: reqId, payload: ["ok": false], webView: wv)
+                    }
+                    return
+                }
+                FoodDatabaseManager.shared.upsertUserProduct(payload) { ok in
+                    if !reqId.isEmpty {
+                        self.emitFoodDbResponse(reqId: reqId, payload: ["ok": ok], webView: wv)
+                    }
+                }
+                return
+            }
             
             if action == "backupStateToDisk" {
                 let jsonString = (dict["json"] as? String) ?? (dict["data"] as? String) ?? (dict["stateJson"] as? String) ?? ""
@@ -1413,6 +1464,16 @@ struct WebView: UIViewRepresentable {
         private func emitNoteMediaJS(functionName: String, payload: [String: Any], webView: WKWebView?) {
             guard let jsonPayload = FormMediaSchemeHandler.jsJSONLiteral(from: payload) else { return }
             let js = "if (typeof window.\(functionName) === 'function') { window.\(functionName)(\(jsonPayload)); }"
+            DispatchQueue.main.async {
+                webView?.evaluateJavaScript(js, completionHandler: nil)
+            }
+        }
+
+        private func emitFoodDbResponse(reqId: String, payload: [String: Any], webView: WKWebView?) {
+            guard !reqId.isEmpty,
+                  let jsonPayload = FormMediaSchemeHandler.jsJSONLiteral(from: payload) else { return }
+            let reqIdLit = FormMediaSchemeHandler.jsStringLiteral(reqId)
+            let js = "if (typeof window.onNativeFoodDbResponse === 'function') { window.onNativeFoodDbResponse(\(reqIdLit), \(jsonPayload)); }"
             DispatchQueue.main.async {
                 webView?.evaluateJavaScript(js, completionHandler: nil)
             }
