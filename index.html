@@ -2070,15 +2070,15 @@
           </div>
         </div>
 
-        <!-- Чипы массы нетто (½ пачки / 1 пачка / 100г) -->
+        <!-- Чипы массы нетто (½ уп. / 1 уп. / 100г) -->
         <div id="scannedPackageWeightBar" class="hidden flex items-center flex-wrap gap-1.5 mb-2.5">
-          <button type="button" id="scannedChipHalfPkg" onclick="setScannedWeightPreset('half_package')" class="px-2.5 py-1 rounded-lg border border-white/10 text-[10px] mono text-zinc-300 bg-white/5 active:scale-95 transition">½ пачки (<span id="scannedChipHalfVal">50</span>г)</button>
-          <button type="button" id="scannedChipPackage" onclick="setScannedWeightPreset('package')" class="px-2.5 py-1 rounded-lg border border-white/20 text-[10px] mono text-white bg-white/10 active:scale-95 transition">1 пачка (<span id="scannedChipPackageVal">100</span>г)</button>
+          <button type="button" id="scannedChipHalfPkg" onclick="setScannedWeightPreset('half_package')" class="px-2.5 py-1 rounded-lg border border-white/10 text-[10px] mono text-zinc-300 bg-white/5 active:scale-95 transition">½ уп. (<span id="scannedChipHalfVal">50</span>г)</button>
+          <button type="button" id="scannedChipPackage" onclick="setScannedWeightPreset('package')" class="px-2.5 py-1 rounded-lg border border-white/20 text-[10px] mono text-white bg-white/10 active:scale-95 transition">1 уп. (<span id="scannedChipPackageVal">100</span>г)</button>
           <button type="button" id="scannedChip100" onclick="setScannedWeightPreset(100)" class="px-2.5 py-1 rounded-lg border border-white/10 text-[10px] mono text-zinc-300 bg-white/5 active:scale-95 transition">100г</button>
         </div>
 
         <div class="flex items-center justify-between gap-2 bg-black/45 rounded-xl px-3 py-2 mb-2.5">
-          <span class="text-xs text-zinc-400">Вес порции / упаковки (г):</span>
+          <span class="text-xs text-zinc-400">Вес (г):</span>
           <div class="flex items-center gap-1.5">
             <button type="button" onclick="stepScannedWeight(-25)" class="w-7 h-7 rounded-lg bg-white/10 text-white font-bold mono text-xs active:scale-90">-</button>
             <input id="scannedResWeightInput" type="number" oninput="recalcScannedCard()" class="w-16 bg-transparent text-center font-bold mono text-sm outline-none border-b border-white/20" style="color: var(--accent-cal)" value="100" />
@@ -23889,9 +23889,11 @@
         if (show) {
           titleEl.textContent = "Сканер продуктов";
           subEl.textContent = "Штрихкод и распознавание этикетки КБЖУ оффлайн";
+          subEl.classList.remove("hidden");
         } else {
           titleEl.textContent = "Выбор порции";
-          subEl.textContent = "Уточните вес или количество штук перед добавлением";
+          subEl.textContent = "";
+          subEl.classList.add("hidden");
         }
       }
     }
@@ -30073,6 +30075,16 @@
         const id = k === "zero" ? "modChipZero" : (k === "lean" ? "modChipLean" : "modChipOil");
         document.getElementById(id)?.classList.remove("active");
       });
+      const modRow = document.getElementById("dishModifiersRow");
+      if (modRow) {
+        const isAiDishCard = Boolean(
+          product.isAiDish ||
+          /^блюдо$/i.test(cleanSource) ||
+          (Array.isArray(product.alternatives) && product.alternatives.length > 0)
+        );
+        modRow.classList.toggle("hidden", !isAiDishCard);
+        modRow.classList.toggle("grid", isAiDishCard);
+      }
 
       const pieceRow = document.getElementById("pieceQuickSelectorRow");
       const cleanUnitPieceW = unitPieceW > 0 ? Math.round(unitPieceW * 10) / 10 : 0;

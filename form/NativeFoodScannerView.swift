@@ -507,6 +507,7 @@ final class NativeScannerViewModel: ObservableObject {
     }
 
     func openFallbackAIPlate() {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
         finishWithPayload(["type": "fallback_ai_plate"])
     }
 
@@ -780,7 +781,7 @@ struct NativeFoodScannerView: View {
     private var modeCapsule: some View {
         HStack(spacing: 2) {
             modePillButton(title: "Штрихкод", target: .barcode)
-            modePillButton(title: "Этикетка (OCR)", target: .ocr)
+            modePillButton(title: "Этикетка", target: .ocr)
         }
         .padding(3)
         .background(.ultraThinMaterial, in: Capsule())
@@ -872,10 +873,11 @@ struct NativeFoodScannerView: View {
                 ocrErrorBanner(message: errMsg)
             } else {
                 Text(vm.mode == .barcode
-                     ? "Наведи на штрихкод — сработает мгновенно и оффлайн"
-                     : "Наведи на таблицу «Пищевая ценность (на 100 г)»")
+                     ? "Наведи на штрихкод"
+                     : "Наведи на таблицу КБЖУ")
                     .font(.system(size: 12, weight: .medium))
                     .foregroundColor(.white.opacity(0.88))
+                    .lineLimit(1)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 7)
@@ -994,9 +996,9 @@ struct NativeFoodScannerView: View {
                     .disabled(!vm.hasTorch)
                 }
             } else {
-                HStack(spacing: 12) {
+                HStack(spacing: 10) {
                     PhotosPicker(selection: $selectedPhotoItem, matching: .images) {
-                        Label("Фото этикетки из галереи", systemImage: "photo.on.rectangle")
+                        Label("Галерея", systemImage: "photo.on.rectangle")
                             .font(.system(size: 12, weight: .semibold))
                             .foregroundColor(.white)
                             .padding(.horizontal, 14)
@@ -1004,19 +1006,35 @@ struct NativeFoodScannerView: View {
                             .background(.ultraThinMaterial, in: Capsule())
                             .overlay(Capsule().stroke(Color.white.opacity(0.14), lineWidth: 1))
                     }
+
+                    if showAiFeatures {
+                        Button(action: { vm.openFallbackAIPlate() }) {
+                            HStack(spacing: 6) {
+                                Image(systemName: "fork.knife.circle")
+                                    .font(.system(size: 13, weight: .semibold))
+                                Text("Блюдо (ИИ)")
+                                    .font(.system(size: 12, weight: .semibold))
+                            }
+                            .foregroundColor(.white.opacity(0.88))
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 9)
+                            .background(Color.white.opacity(0.10), in: Capsule())
+                            .overlay(Capsule().stroke(Color.white.opacity(0.14), lineWidth: 1))
+                        }
+                    }
                 }
             }
 
-            if showAiFeatures {
+            if showAiFeatures && vm.mode == .ocr && vm.cameraStatus == .authorized {
                 Button(action: { vm.openFallbackAIPlate() }) {
                     HStack(spacing: 6) {
                         Image(systemName: "fork.knife.circle")
                             .font(.system(size: 13, weight: .semibold))
-                        Text("Оценить блюдо (ИИ)")
+                        Text("Блюдо (ИИ)")
                             .font(.system(size: 12, weight: .semibold))
                     }
-                    .foregroundColor(.white.opacity(0.86))
-                    .padding(.horizontal, 16)
+                    .foregroundColor(.white.opacity(0.88))
+                    .padding(.horizontal, 14)
                     .padding(.vertical, 9)
                     .background(Color.white.opacity(0.10), in: Capsule())
                     .overlay(Capsule().stroke(Color.white.opacity(0.14), lineWidth: 1))

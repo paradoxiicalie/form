@@ -1970,6 +1970,7 @@ struct ContentView: View {
                 accentHex: viewModel.accentHex,
                 showAiFeatures: viewModel.showAiFeatures
             ) { payload in
+                viewModel.isNativeScannerPresented = false
                 viewModel.emitNativeScannerResult(payload)
             }
         }
