@@ -654,14 +654,17 @@ struct NativeFoodScannerView: View {
     @State private var selectedPhotoItem: PhotosPickerItem?
 
     private let accentHex: String
+    private let showAiFeatures: Bool
 
     init(
         initialMode: NativeScannerMode = .barcode,
         initialBarcode: String? = nil,
         accentHex: String = "#C6D9B8",
+        showAiFeatures: Bool = true,
         onResult: @escaping ([String: Any]) -> Void
     ) {
         self.accentHex = accentHex
+        self.showAiFeatures = showAiFeatures
         _vm = StateObject(wrappedValue: NativeScannerViewModel(
             initialMode: initialMode,
             initialBarcode: initialBarcode,
@@ -1004,18 +1007,20 @@ struct NativeFoodScannerView: View {
                 }
             }
 
-            Button(action: { vm.openFallbackAIPlate() }) {
-                HStack(spacing: 6) {
-                    Image(systemName: "fork.knife.circle")
-                        .font(.system(size: 13, weight: .semibold))
-                    Text("Оценить блюдо (ИИ)")
-                        .font(.system(size: 12, weight: .semibold))
+            if showAiFeatures {
+                Button(action: { vm.openFallbackAIPlate() }) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "fork.knife.circle")
+                            .font(.system(size: 13, weight: .semibold))
+                        Text("Оценить блюдо (ИИ)")
+                            .font(.system(size: 12, weight: .semibold))
+                    }
+                    .foregroundColor(.white.opacity(0.86))
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 9)
+                    .background(Color.white.opacity(0.10), in: Capsule())
+                    .overlay(Capsule().stroke(Color.white.opacity(0.14), lineWidth: 1))
                 }
-                .foregroundColor(.white.opacity(0.86))
-                .padding(.horizontal, 16)
-                .padding(.vertical, 9)
-                .background(Color.white.opacity(0.10), in: Capsule())
-                .overlay(Capsule().stroke(Color.white.opacity(0.14), lineWidth: 1))
             }
         }
     }

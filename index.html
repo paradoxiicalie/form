@@ -2001,8 +2001,8 @@
 
       <div class="flex items-center justify-between mb-4">
         <div>
-          <h2 id="scannerModalTitle" class="text-lg font-bold text-white">AI Сканер и Штрихкод</h2>
-          <p id="scannerModalSubtitle" class="text-xs text-zinc-400">Авто-обводка штрихкода, чтение состава с банки или фото блюда</p>
+          <h2 id="scannerModalTitle" class="text-lg font-bold text-white">Сканер продуктов</h2>
+          <p id="scannerModalSubtitle" class="text-xs text-zinc-400">Штрихкод и распознавание этикетки КБЖУ оффлайн</p>
         </div>
         <button type="button" onclick="closeScanner()" class="w-8 h-8 rounded-full bg-white/5 flex items-center justify-center text-zinc-400">✕</button>
       </div>
@@ -2162,7 +2162,7 @@
         <button type="button" id="setTabGoals" onclick="switchSettingsTab('goals')" class="relative z-10 py-2 text-[11px] font-bold rounded-xl text-white transition-colors duration-200">Цели</button>
         <button type="button" id="setTabStyle" onclick="switchSettingsTab('style')" class="relative z-10 py-2 text-[11px] font-semibold rounded-xl text-zinc-400 hover:text-zinc-200 transition-colors duration-200">Стиль</button>
         <button type="button" id="setTabPush" onclick="switchSettingsTab('push')" class="relative z-10 py-2 text-[11px] font-semibold rounded-xl text-zinc-400 hover:text-zinc-200 transition-colors duration-200">Пуши</button>
-        <button type="button" id="setTabApi" onclick="switchSettingsTab('api')" class="relative z-10 py-2 text-[11px] font-semibold rounded-xl text-zinc-400 hover:text-zinc-200 transition-colors duration-200">API Ключ</button>
+        <button type="button" id="setTabApi" onclick="switchSettingsTab('api')" class="relative z-10 py-2 text-[11px] font-semibold rounded-xl text-zinc-400 hover:text-zinc-200 transition-colors duration-200">База и ИИ</button>
       </div>
 
       <div id="settingsViewport">
@@ -2848,134 +2848,170 @@
         </div>
       </div>
 
-      <!-- Вкладка 4: API Ключ -->
+      <!-- Вкладка 4: База и ИИ -->
       <div id="panelApi" class="settings-slide-panel space-y-3">
+        <!-- Блок 1: Автономная база FORM v3 -->
         <div class="bg-zinc-900/60 border border-white/[0.06] rounded-2xl p-3.5 space-y-3">
           <div class="flex items-center justify-between gap-2">
-            <span class="text-xs font-semibold text-white uppercase tracking-wide">Пул ключей API (ИИ)</span>
-            <div class="flex items-center gap-1.5 shrink-0">
-              <span id="activeModelBadge" class="text-[10px] mono px-2 py-0.5 rounded-full bg-white/[0.04] border border-white/10 text-zinc-300 flex items-center gap-1 shrink-0 whitespace-nowrap">
-                <span class="w-1.5 h-1.5 rounded-full inline-block bg-zinc-500"></span>
-                <span>ИИ</span>
-              </span>
-              <span id="keySourceBadge" class="text-[10px] mono px-2 py-0.5 rounded-full bg-white/[0.06] border border-white/15 text-zinc-300 flex items-center justify-center gap-1 shrink-0 whitespace-nowrap min-w-[62px] text-center">
-                <span class="w-1.5 h-1.5 rounded-full inline-block bg-zinc-400"></span>
-                <span>Сохранён</span>
-              </span>
+            <span class="text-xs font-semibold text-white uppercase tracking-wide">Автономная база FORM v3</span>
+            <span id="dbStatStatusBadge" class="text-[10px] mono px-2 py-0.5 rounded-full bg-white/[0.06] border border-white/15 text-zinc-300 flex items-center gap-1 shrink-0 whitespace-nowrap">
+              <span class="w-1.5 h-1.5 rounded-full inline-block bg-zinc-400"></span>
+              <span>Локально</span>
+            </span>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div class="rounded-xl p-2.5 bg-black/45 border border-white/[0.06]">
+              <div id="dbStatCatalogCount" class="text-base font-bold mono text-white">—</div>
+              <div class="text-[10px] text-zinc-400 mt-0.5">Продуктов в базе РФ</div>
+            </div>
+            <div class="rounded-xl p-2.5 bg-black/45 border border-white/[0.06]">
+              <div id="dbStatUserCount" class="text-base font-bold mono text-white">—</div>
+              <div class="text-[10px] text-zinc-400 mt-0.5">Моих продуктов (SQLite)</div>
             </div>
           </div>
-          <div class="text-[11px] text-zinc-400 -mt-1 leading-snug">Каскадная ротация моделей и защита от лимитов</div>
+          <div class="text-[11px] text-zinc-400 leading-snug">Текстовый поиск, штрихкоды и OCR этикеток работают на 100% оффлайн на устройстве без API-ключей и интернета.</div>
+        </div>
 
-          <div class="space-y-1.5">
-            <div class="flex items-center justify-between text-[11px] text-zinc-400">
-              <span class="font-medium text-zinc-300">Основной ключ</span>
-              <span class="mono text-[10px] text-zinc-500">Key #1 · Primary</span>
+        <!-- Блок 2: ИИ-плагин (опционально) -->
+        <div class="bg-zinc-900/60 border border-white/[0.06] rounded-2xl p-3.5 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-semibold text-white uppercase tracking-wide">ИИ-плагин (опционально)</span>
+            <span id="aiPluginStateBadge" class="text-[10px] mono px-2 py-0.5 rounded-full bg-white/[0.04] border border-white/10 text-zinc-400 shrink-0">Выкл</span>
+          </div>
+          <label class="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-black/40 border border-white/[0.06] cursor-pointer">
+            <div class="min-w-0">
+              <div class="text-xs font-medium text-zinc-200">Показывать ИИ-функции</div>
+              <div class="text-[10.5px] text-zinc-400 leading-snug">Оценка готовых блюд по фото тарелки и сложный разбор текста</div>
             </div>
-            <div class="relative">
-              <input
-                id="inputApiKey"
-                type="password"
-                placeholder="Вставьте основной ключ (AIza... или gsk_...)"
-                class="dark-field mono text-xs pr-10"
-                oninput="handleApiKeyInput()"
-              />
+            <input id="toggleShowAiFeatures" type="checkbox" onchange="toggleShowAiFeatures(this.checked)" class="w-4 h-4 accent-[var(--accent-cal)] rounded shrink-0" />
+          </label>
+
+          <div id="aiPluginConfigBody" class="space-y-3 pt-2 border-t border-white/[0.06]">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-[11px] font-semibold text-zinc-300 uppercase tracking-wide">Пул ключей API</span>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <span id="activeModelBadge" class="text-[10px] mono px-2 py-0.5 rounded-full bg-white/[0.04] border border-white/10 text-zinc-300 flex items-center gap-1 shrink-0 whitespace-nowrap">
+                  <span class="w-1.5 h-1.5 rounded-full inline-block bg-zinc-500"></span>
+                  <span>ИИ</span>
+                </span>
+                <span id="keySourceBadge" class="text-[10px] mono px-2 py-0.5 rounded-full bg-white/[0.06] border border-white/15 text-zinc-300 flex items-center justify-center gap-1 shrink-0 whitespace-nowrap min-w-[62px] text-center">
+                  <span class="w-1.5 h-1.5 rounded-full inline-block bg-zinc-400"></span>
+                  <span>Сохранён</span>
+                </span>
+              </div>
+            </div>
+
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between text-[11px] text-zinc-400">
+                <span class="font-medium text-zinc-300">Основной ключ</span>
+                <span class="mono text-[10px] text-zinc-500">Key #1 · Primary</span>
+              </div>
+              <div class="relative">
+                <input
+                  id="inputApiKey"
+                  type="password"
+                  placeholder="Вставьте основной ключ (AIza... или gsk_...)"
+                  class="dark-field mono text-xs pr-10"
+                  oninput="handleApiKeyInput()"
+                />
+                <button
+                  type="button"
+                  onclick="toggleApiKeyVisibility()"
+                  class="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white p-1"
+                  title="Показать / скрыть"
+                >
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+                </button>
+              </div>
+            </div>
+
+            <!-- Резервные ключи (пул авто-ротации) -->
+            <div class="space-y-2 pt-1 border-t border-white/[0.06]">
+              <div class="flex items-center justify-between text-[11px] text-zinc-400">
+                <div class="flex items-center gap-1.5">
+                  <span class="font-medium text-zinc-300">Резервные ключи</span>
+                  <span id="backupKeysCountBadge" class="text-[10px] mono px-1.5 py-0.2 rounded-full bg-white/10 text-zinc-300">0</span>
+                </div>
+                <span class="text-[10px] mono text-zinc-500">Каскад × Ротация</span>
+              </div>
+              
+              <div id="backupKeysList" class="space-y-2">
+                <!-- Динамический список резервных ключей -->
+              </div>
+
               <button
                 type="button"
-                onclick="toggleApiKeyVisibility()"
-                class="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white p-1"
-                title="Показать / скрыть"
+                onclick="addBackupKeyRow()"
+                class="w-full py-2 px-3 rounded-xl border border-dashed border-white/20 hover:border-white/40 bg-white/[0.02] hover:bg-white/[0.05] text-zinc-300 hover:text-white text-xs font-medium flex items-center justify-center gap-1.5 transition active:scale-[0.99]"
               >
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+                <span>Добавить резервный ключ</span>
               </button>
             </div>
-          </div>
 
-          <!-- Резервные ключи (пул авто-ротации) -->
-          <div class="space-y-2 pt-1 border-t border-white/[0.06]">
-            <div class="flex items-center justify-between text-[11px] text-zinc-400">
-              <div class="flex items-center gap-1.5">
-                <span class="font-medium text-zinc-300">Резервные ключи</span>
-                <span id="backupKeysCountBadge" class="text-[10px] mono px-1.5 py-0.2 rounded-full bg-white/10 text-zinc-300">0</span>
+            <!-- Зеркало / Прокси (Опциональный обход VPN) -->
+            <div class="space-y-1.5 pt-1 border-t border-white/[0.06]">
+              <div class="flex items-center justify-between text-[11px] text-zinc-400">
+                <span class="font-medium text-zinc-300">Шлюз / Зеркало API</span>
+                <span class="text-[10px] mono text-zinc-500">Обход VPN</span>
               </div>
-              <span class="text-[10px] mono text-zinc-500">Каскад × Ротация</span>
-            </div>
-            
-            <div id="backupKeysList" class="space-y-2">
-              <!-- Динамический список резервных ключей -->
+              <input
+                id="inputApiProxy"
+                type="text"
+                placeholder="https://твое-зеркало.workers.dev (без VPN)"
+                class="dark-field text-xs text-zinc-200"
+                oninput="handleApiProxyInput(this.value)"
+              />
             </div>
 
-            <button
-              type="button"
-              onclick="addBackupKeyRow()"
-              class="w-full py-2 px-3 rounded-xl border border-dashed border-white/20 hover:border-white/40 bg-white/[0.02] hover:bg-white/[0.05] text-zinc-300 hover:text-white text-xs font-medium flex items-center justify-center gap-1.5 transition active:scale-[0.99]"
-            >
-              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
-              <span>Добавить резервный ключ</span>
-            </button>
-          </div>
-
-          <!-- Зеркало / Прокси (Опциональный обход VPN) -->
-          <div class="space-y-1.5 pt-1 border-t border-white/[0.06]">
-            <div class="flex items-center justify-between text-[11px] text-zinc-400">
-              <span class="font-medium text-zinc-300">Шлюз / Зеркало API</span>
-              <span class="text-[10px] mono text-zinc-500">Обход VPN</span>
+            <div class="space-y-1.5 pt-1 border-t border-white/[0.06]">
+              <div class="flex items-center justify-between text-[11px] text-zinc-400">
+                <span class="font-medium text-zinc-300">Резервный ключ Groq / OpenRouter</span>
+                <span class="text-[10px] mono text-zinc-500">Офлайн фоллбэк</span>
+              </div>
+              <input
+                id="inputGroqApiKey"
+                type="text"
+                placeholder="gsk_... (Groq) или sk-or-... (OpenRouter)"
+                class="dark-field text-xs text-zinc-200 font-mono"
+                oninput="handleGroqApiKeyInput(this.value)"
+              />
             </div>
-            <input
-              id="inputApiProxy"
-              type="text"
-              placeholder="https://твое-зеркало.workers.dev (без VPN)"
-              class="dark-field text-xs text-zinc-200"
-              oninput="handleApiProxyInput(this.value)"
-            />
-          </div>
 
-          <div class="space-y-1.5 pt-1 border-t border-white/[0.06]">
-            <div class="flex items-center justify-between text-[11px] text-zinc-400">
-              <span class="font-medium text-zinc-300">Резервный ключ Groq / OpenRouter</span>
-              <span class="text-[10px] mono text-zinc-500">Офлайн фоллбэк</span>
+            <div id="apiKeyCheckStatusBox" class="rounded-xl p-3 bg-black/50 border border-white/[0.06] flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2 min-w-0">
+                <span id="apiKeyCheckDot" class="w-2.5 h-2.5 rounded-full bg-zinc-500 shrink-0"></span>
+                <span id="apiKeyCheckText" class="text-xs text-zinc-300 truncate font-medium">Нажмите «Проверить пул»</span>
+              </div>
+              <span id="apiKeyLatency" class="text-[10px] mono text-zinc-500 shrink-0"></span>
             </div>
-            <input
-              id="inputGroqApiKey"
-              type="text"
-              placeholder="gsk_... (Groq) или sk-or-... (OpenRouter)"
-              class="dark-field text-xs text-zinc-200 font-mono"
-              oninput="handleGroqApiKeyInput(this.value)"
-            />
-          </div>
 
-          <div id="apiKeyCheckStatusBox" class="rounded-xl p-3 bg-black/50 border border-white/[0.06] flex items-center justify-between gap-2">
-            <div class="flex items-center gap-2 min-w-0">
-              <span id="apiKeyCheckDot" class="w-2.5 h-2.5 rounded-full bg-zinc-500 shrink-0"></span>
-              <span id="apiKeyCheckText" class="text-xs text-zinc-300 truncate font-medium">Нажмите «Проверить пул»</span>
+            <div class="grid grid-cols-2 gap-2 pt-1">
+              <button
+                type="button"
+                onclick="checkApiKeyLive(false)"
+                class="py-2.5 px-3 rounded-xl bg-white/10 hover:bg-white/15 text-white font-semibold text-xs active:scale-95 transition"
+              >
+                Проверить пул
+              </button>
+              <button
+                type="button"
+                onclick="saveApiKeyAndVerify()"
+                class="py-2.5 px-3 rounded-xl accent-btn text-xs font-semibold"
+              >
+                Сохранить
+              </button>
             </div>
-            <span id="apiKeyLatency" class="text-[10px] mono text-zinc-500 shrink-0"></span>
-          </div>
 
-          <div class="grid grid-cols-2 gap-2 pt-1">
-            <button
-              type="button"
-              onclick="checkApiKeyLive(false)"
-              class="py-2.5 px-3 rounded-xl bg-white/10 hover:bg-white/15 text-white font-semibold text-xs active:scale-95 transition"
-            >
-              Проверить пул
-            </button>
-            <button
-              type="button"
-              onclick="saveApiKeyAndVerify()"
-              class="py-2.5 px-3 rounded-xl accent-btn text-xs font-semibold"
-            >
-              Сохранить
-            </button>
-          </div>
-
-          <div class="text-[11px] text-zinc-400 space-y-2 pt-2 border-t border-white/[0.06] leading-normal">
-            <div class="flex items-start gap-2">
-              <span class="text-[9px] mono px-1.5 py-0.5 rounded bg-white/[0.06] border border-white/10 text-zinc-400 shrink-0 font-medium uppercase">SYS</span>
-              <span class="text-zinc-400">При исчерпании лимита (429) движок перебирает все ключи пула и переключает модели: Gemini 3 Flash → 2.5 Flash → 2.5 Lite → 2.0 Flash либо Groq (Llama).</span>
-            </div>
-            <div class="flex items-start gap-2">
-              <span class="text-[9px] mono px-1.5 py-0.5 rounded bg-white/[0.06] border border-white/10 text-zinc-400 shrink-0 font-medium uppercase">NET</span>
-              <span class="text-zinc-400">Для прямого подключения к Google API требуется VPN, либо укажи свой Cloudflare Worker или используй Groq без VPN.</span>
+            <div class="text-[11px] text-zinc-400 space-y-2 pt-2 border-t border-white/[0.06] leading-normal">
+              <div class="flex items-start gap-2">
+                <span class="text-[9px] mono px-1.5 py-0.5 rounded bg-white/[0.06] border border-white/10 text-zinc-400 shrink-0 font-medium uppercase">SYS</span>
+                <span class="text-zinc-400">Используется только для распознавания готовых блюд по фото тарелки и ручной оценки текста.</span>
+              </div>
+              <div class="flex items-start gap-2">
+                <span class="text-[9px] mono px-1.5 py-0.5 rounded bg-white/[0.06] border border-white/10 text-zinc-400 shrink-0 font-medium uppercase">NET</span>
+                <span class="text-zinc-400">Для прямого подключения к Google API требуется VPN, либо укажи Cloudflare Worker / Groq без VPN.</span>
+              </div>
             </div>
           </div>
         </div>
@@ -3112,7 +3148,7 @@
               type="button"
               onclick="triggerModalOnlineSearch('override')"
               class="w-9 h-9 rounded-xl bg-white/[0.05] hover:bg-white/10 border border-white/10 text-zinc-200 font-bold mono text-sm flex items-center justify-center shrink-0 active:scale-95 transition"
-              title="Онлайн-поиск (ИИ + OFF)"
+              title="Онлайн-поиск (OpenFoodFacts)"
             >→</button>
           </div>
           <div id="overrideSearchResults" class="mt-2 space-y-1.5 max-h-56 overflow-y-auto no-scrollbar pb-2"></div>
@@ -3279,7 +3315,7 @@
               type="button"
               onclick="triggerModalOnlineSearch('addMeal')"
               class="w-9 h-9 rounded-xl bg-white/[0.05] hover:bg-white/10 border border-white/10 text-zinc-200 font-bold mono text-sm flex items-center justify-center shrink-0 active:scale-95 transition"
-              title="Онлайн-поиск (ИИ + OFF)"
+              title="Онлайн-поиск (OpenFoodFacts)"
             >→</button>
           </div>
           <div id="addMealProductSearchResults" class="mt-2 space-y-1.5 max-h-56 overflow-y-auto no-scrollbar pb-2"></div>
@@ -15944,6 +15980,7 @@
       } catch (e) {}
       apiKeyVerifiedStatus = null;
       syncKeyFieldUI();
+      if (typeof syncShowAiFeaturesUI === "function") syncShowAiFeaturesUI();
       syncNativeWidget();
     }
 
@@ -15971,6 +16008,7 @@
         else localStorage.removeItem("form_groq_api_key");
       } catch (e) {}
       saveState();
+      if (typeof syncShowAiFeaturesUI === "function") syncShowAiFeaturesUI();
     }
 
     async function saveApiKeyAndVerify() {
@@ -16480,6 +16518,124 @@
     }
     window.nativeFoodDbUpsertUserProduct = nativeFoodDbUpsertUserProduct;
 
+    async function nativeFoodDbGetStats() {
+      if (!hasNativeFoodDbBridge()) {
+        return {
+          catalogCount: Array.isArray(LOCAL_DB) ? LOCAL_DB.length : 0,
+          userCount: Array.isArray(state?.customHistory) ? state.customHistory.length : 0,
+          dbReady: false
+        };
+      }
+      const resp = await callNativeFoodDb("foodDbGetStats", {}, 2500);
+      if (resp && resp.stats) return resp.stats;
+      return { catalogCount: 0, userCount: 0, dbReady: false };
+    }
+    window.nativeFoodDbGetStats = nativeFoodDbGetStats;
+
+    async function nativeFoodDbExportUserProducts() {
+      if (!hasNativeFoodDbBridge()) return [];
+      const resp = await callNativeFoodDb("foodDbExportUserProducts", {}, 5000);
+      return (resp && Array.isArray(resp.items)) ? resp.items : [];
+    }
+    window.nativeFoodDbExportUserProducts = nativeFoodDbExportUserProducts;
+
+    async function nativeFoodDbImportUserProducts(items) {
+      if (!hasNativeFoodDbBridge() || !Array.isArray(items) || items.length === 0) {
+        return { ok: true, imported: 0, totalUserCount: 0 };
+      }
+      const resp = await callNativeFoodDb("foodDbImportUserProducts", { items }, 8000);
+      return resp || { ok: false, imported: 0, totalUserCount: 0 };
+    }
+    window.nativeFoodDbImportUserProducts = nativeFoodDbImportUserProducts;
+
+    function hasConfiguredAiKey() {
+      const geminiKeys = (typeof getAllApiKeys === "function") ? getAllApiKeys() : [];
+      const groqKey = (typeof getEffectiveGroqKey === "function") ? getEffectiveGroqKey() : "";
+      return geminiKeys.length > 0 || Boolean(groqKey);
+    }
+    window.hasConfiguredAiKey = hasConfiguredAiKey;
+
+    function isAiFeaturesVisible() {
+      if (typeof state?.showAiFeatures === "boolean") return state.showAiFeatures;
+      try {
+        const stored = localStorage.getItem("form_show_ai_features_v1");
+        if (stored === "1" || stored === "true") return true;
+        if (stored === "0" || stored === "false") return false;
+      } catch (e) {}
+      return hasConfiguredAiKey();
+    }
+    window.isAiFeaturesVisible = isAiFeaturesVisible;
+
+    function syncShowAiFeaturesToNative() {
+      const handler = typeof getNativeFoodDbHandler === "function" ? getNativeFoodDbHandler() : window.webkit?.messageHandlers?.widgetBridge;
+      if (!handler) return;
+      try {
+        handler.postMessage({ action: "setShowAiFeatures", enabled: isAiFeaturesVisible() });
+      } catch (e) {}
+    }
+    window.syncShowAiFeaturesToNative = syncShowAiFeaturesToNative;
+
+    function syncShowAiFeaturesUI() {
+      const visible = isAiFeaturesVisible();
+      const cb = document.getElementById("toggleShowAiFeatures");
+      if (cb) cb.checked = visible;
+      const body = document.getElementById("aiPluginConfigBody");
+      if (body) {
+        body.classList.toggle("hidden", !visible);
+      }
+      const badge = document.getElementById("aiPluginStateBadge");
+      if (badge) {
+        if (!visible) {
+          badge.textContent = "Выкл";
+          badge.className = "text-[10px] mono px-2 py-0.5 rounded-full bg-white/[0.04] border border-white/10 text-zinc-400 shrink-0";
+        } else if (hasConfiguredAiKey()) {
+          badge.textContent = "Активен";
+          badge.className = "text-[10px] mono px-2 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/25 text-emerald-300 shrink-0";
+        } else {
+          badge.textContent = "Вкл (без ключа)";
+          badge.className = "text-[10px] mono px-2 py-0.5 rounded-full bg-amber-500/10 border border-amber-500/25 text-amber-300 shrink-0";
+        }
+      }
+      syncShowAiFeaturesToNative();
+    }
+    window.syncShowAiFeaturesUI = syncShowAiFeaturesUI;
+
+    function toggleShowAiFeatures(explicitVal) {
+      const cb = document.getElementById("toggleShowAiFeatures");
+      const next = (typeof explicitVal === "boolean") ? explicitVal : Boolean(cb ? cb.checked : !isAiFeaturesVisible());
+      state.showAiFeatures = next;
+      try { localStorage.setItem("form_show_ai_features_v1", next ? "1" : "0"); } catch (e) {}
+      if (typeof saveState === "function") saveState();
+      syncShowAiFeaturesUI();
+      if (typeof updateSettingsViewportHeight === "function" && window.currentSettingsTab === "api") {
+        updateSettingsViewportHeight("api");
+      }
+    }
+    window.toggleShowAiFeatures = toggleShowAiFeatures;
+
+    async function refreshFoodDbStatsUI() {
+      const catEl = document.getElementById("dbStatCatalogCount");
+      const usrEl = document.getElementById("dbStatUserCount");
+      const statusEl = document.getElementById("dbStatStatusBadge");
+      if (!catEl && !usrEl && !statusEl) return;
+
+      const stats = await nativeFoodDbGetStats().catch(() => ({ catalogCount: 0, userCount: 0, dbReady: false }));
+      const catNum = Number(stats.catalogCount) || 0;
+      const usrNum = Number(stats.userCount) || 0;
+      if (catEl) catEl.textContent = catNum.toLocaleString("ru-RU");
+      if (usrEl) usrEl.textContent = usrNum.toLocaleString("ru-RU");
+      if (statusEl) {
+        if (stats.dbReady) {
+          statusEl.innerHTML = `<span class="w-1.5 h-1.5 rounded-full inline-block bg-emerald-400"></span><span>SQLite FTS5</span>`;
+          statusEl.className = "text-[10px] mono px-2 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/25 text-emerald-300 flex items-center gap-1 shrink-0";
+        } else {
+          statusEl.innerHTML = `<span class="w-1.5 h-1.5 rounded-full inline-block bg-zinc-400"></span><span>Локально</span>`;
+          statusEl.className = "text-[10px] mono px-2 py-0.5 rounded-full bg-white/[0.06] border border-white/15 text-zinc-300 flex items-center gap-1 shrink-0";
+        }
+      }
+    }
+    window.refreshFoodDbStatsUI = refreshFoodDbStatsUI;
+
     window.lookupProductByBarcodeV3 = async function(barcode) {
       const cleanCode = String(barcode || "").replace(/\D/g, "");
       if (!cleanCode) return null;
@@ -16742,11 +16898,19 @@
 
     function resolveDefaultPortionWeight(m) {
       if (!m || typeof m !== "object") return 100;
-      const pkg = Number(m.packageNetWeight);
+      const isPiece = Boolean(m.isPiece && !m.disabledPiece);
+      const pkg = Number(m.packWeightG || m.packageNetWeight);
+      if (isPiece) {
+        const pieceCandidates = [m.pieceWeight, m.pieceWeightG, m.standardUnitWeight, m.unitWeight, m.defaultWeight, m.weight];
+        for (const raw of pieceCandidates) {
+          const val = Number(raw);
+          if (Number.isFinite(val) && val > 0 && (!(pkg > 0) || Math.round(val) !== Math.round(pkg) || pkg < 80)) {
+            return Math.round(val);
+          }
+        }
+      }
       if (Number.isFinite(pkg) && pkg > 0) return Math.round(pkg);
-      const candidates = m.isPiece
-        ? [m.pieceWeight, m.standardUnitWeight, m.unitWeight, m.defaultWeight, m.weight]
-        : [m.unitWeight, m.defaultWeight, m.standardUnitWeight, m.weight];
+      const candidates = [m.unitWeight, m.defaultWeight, m.weight];
       for (const raw of candidates) {
         const val = Number(raw);
         if (Number.isFinite(val) && val > 0 && Math.round(val) !== 100) {
@@ -17224,7 +17388,7 @@
                   try {
                     data = await nativeFetchGemini(url, modelPayload);
                   } catch (nativeErr) {
-                    throw new Error("Включите VPN или укажите Cloudflare шлюз в настройках API");
+                    throw new Error("Для прямого ИИ-запроса требуется VPN или шлюз в Настройки → База и ИИ");
                   }
                 } else {
                   if (/Таймаут сети|Load failed|Failed to fetch|NetworkError|HTML-страницу/i.test(fetchErr.message || "")) {
@@ -18049,7 +18213,7 @@
       const allKeys = getAllApiKeys();
       const groqKey = getEffectiveGroqKey();
       if (allKeys.length === 0 && !groqKey) {
-        showToast("Вставьте API-ключ во вкладке «API Ключ»", true);
+        showToast("Добавьте API-ключ во вкладке «База и ИИ»", true);
         return;
       }
       const ta = document.getElementById("customRestPromptInput");
@@ -20044,6 +20208,77 @@
       };
     }
 
+    function searchMealPlanTemplateItems(query) {
+      const q = String(query || "").trim();
+      if (!q) return [];
+      const template = state?.mealPlanTemplate;
+      if (!template || !Array.isArray(template.meals)) return [];
+
+      const normQ = (typeof normalizeSearchText === "function") ? normalizeSearchText(q) : q.toLowerCase();
+      const tokens = normQ.split(" ").filter(t => t.length >= 2 && !(typeof RU_STOP_WORDS !== "undefined" && RU_STOP_WORDS.has(t)));
+      const qTokens = tokens.length > 0 ? tokens : [normQ];
+
+      const seen = new Set();
+      const hits = [];
+      const consider = (rawItem) => {
+        if (!rawItem || !rawItem.name) return;
+        const cal100 = Number(rawItem.cal100 ?? rawItem.cal ?? 0);
+        const p100 = Number(rawItem.p100 ?? rawItem.p ?? 0);
+        const f100 = Number(rawItem.f100 ?? rawItem.f ?? 0);
+        const c100 = Number(rawItem.c100 ?? rawItem.c ?? 0);
+        if (cal100 <= 0 && (p100 + f100 + c100) <= 0) return;
+
+        const key = (typeof normalizeSearchText === "function") ? normalizeSearchText(rawItem.name) : String(rawItem.name).toLowerCase();
+        if (!key || seen.has(key)) return;
+
+        const score = (typeof matchItemQuery === "function")
+          ? matchItemQuery({ name: rawItem.name, brand: rawItem.brand || "" }, qTokens, q)
+          : (key.includes(normQ) ? 10 : 0);
+        if (score <= 0) return;
+
+        seen.add(key);
+        const pw = Number(rawItem.pieceWeight || rawItem.pieceWeightG || 0) || undefined;
+        const pkgW = Number(rawItem.packWeightG || rawItem.packageNetWeight || 0) || undefined;
+        hits.push({
+          score,
+          item: {
+            name: stripEmojis(rawItem.name).trim(),
+            brand: stripEmojis(rawItem.brand || "").trim(),
+            cal: Math.round(cal100),
+            p: round1(p100),
+            f: round1(f100),
+            c: round1(c100),
+            cal100: Math.round(cal100),
+            p100: round1(p100),
+            f100: round1(f100),
+            c100: round1(c100),
+            unitWeight: Math.max(1, Math.round(Number(rawItem.weight || pkgW || pw || 100))),
+            packWeightG: pkgW,
+            packageNetWeight: pkgW,
+            pieceWeightG: pw,
+            pieceWeight: pw,
+            isPiece: Boolean(rawItem.isPiece && pw),
+            source: "Рацион",
+            savedToDb: true,
+            useCount: 1
+          }
+        });
+      };
+
+      template.meals.forEach(meal => {
+        if (Array.isArray(meal.items)) meal.items.forEach(consider);
+        if (meal.variants && typeof meal.variants === "object") {
+          Object.values(meal.variants).forEach(v => {
+            if (Array.isArray(v)) v.forEach(consider);
+            else if (v && Array.isArray(v.items)) v.items.forEach(consider);
+          });
+        }
+      });
+
+      hits.sort((a, b) => b.score - a.score);
+      return hits.slice(0, 10).map(h => h.item);
+    }
+
     function renderModalSearchResultsList(modalType, matches, query, isOnlineLoading = false) {
       const cfg = getModalSearchConfig(modalType);
       const resContainer = document.getElementById(cfg.resultsId);
@@ -20051,13 +20286,20 @@
 
       window[cfg.matchesKey] = matches;
       let html = "";
+      const isNative = typeof hasNativeFoodDbBridge === "function" && hasNativeFoodDbBridge();
+      const ocrBtn = isNative
+        ? `<button type="button" onclick="openScannerForPlanModal('${modalType}', 'ocr')" class="w-full py-2 px-3 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-center text-[11px] mono text-zinc-200 hover:text-white active:scale-95 transition flex items-center justify-center gap-1.5"><span>Сфоткать этикетку (OCR)</span></button>`
+        : "";
 
       if (matches.length === 0 && !isOnlineLoading) {
         html = `
-          <div class="py-2 text-[11px] mono text-zinc-400 text-center">Локально не найдено</div>
-          <button type="button" onclick="triggerModalOnlineSearch('${modalType}')" class="w-full py-2 px-3 rounded-xl bg-white/[0.05] hover:bg-white/10 border border-white/10 text-center text-[11px] mono text-zinc-200 hover:text-white active:scale-95 transition flex items-center justify-center gap-1.5">
-            <span>Онлайн-поиск «${escapeHtml(query)}» (OpenFoodFacts) →</span>
-          </button>
+          <div class="py-2 text-[11px] mono text-zinc-400 text-center">Локально не найдено «${escapeHtml(query)}»</div>
+          <div class="space-y-1.5">
+            ${ocrBtn}
+            <button type="button" onclick="triggerModalOnlineSearch('${modalType}')" class="w-full py-2 px-3 rounded-xl bg-white/[0.05] hover:bg-white/10 border border-white/10 text-center text-[11px] mono text-zinc-200 hover:text-white active:scale-95 transition flex items-center justify-center gap-1.5">
+              <span>Онлайн-поиск «${escapeHtml(query)}» (OpenFoodFacts) →</span>
+            </button>
+          </div>
         `;
       } else {
         html = matches.map((m, idx) =>
@@ -20065,9 +20307,12 @@
         ).join("");
         if (!isOnlineLoading) {
           html += `
-            <button type="button" onclick="triggerModalOnlineSearch('${modalType}')" class="w-full mt-1 py-2 px-3 rounded-xl border border-white/[0.08] bg-white/[0.02] hover:bg-white/[0.06] text-center text-[10.5px] mono text-zinc-400 hover:text-white active:scale-95 transition flex items-center justify-center gap-1.5">
-              <span>Онлайн-поиск (OpenFoodFacts) →</span>
-            </button>
+            <div class="space-y-1.5 mt-1">
+              ${ocrBtn}
+              <button type="button" onclick="triggerModalOnlineSearch('${modalType}')" class="w-full py-2 px-3 rounded-xl border border-white/[0.08] bg-white/[0.02] hover:bg-white/[0.06] text-center text-[10.5px] mono text-zinc-400 hover:text-white active:scale-95 transition flex items-center justify-center gap-1.5">
+                <span>Онлайн-поиск (OpenFoodFacts) →</span>
+              </button>
+            </div>
           `;
         }
       }
@@ -20090,11 +20335,12 @@
       const curQ = (inputEl?.value || "").trim();
       if (!curQ || curQ !== querySnapshot) return;
 
+      const mealMatches = searchMealPlanTemplateItems(querySnapshot);
       const localMatches = searchCombinedDatabase(querySnapshot, 12);
       const nativeMatches = (typeof nativeFoodDbSearch === "function")
-        ? await nativeFoodDbSearch(querySnapshot, 25)
+        ? await nativeFoodDbSearch(querySnapshot, 25).catch(() => [])
         : [];
-      const baseOffline = mergeDiarySuggestResults(querySnapshot, localMatches, nativeMatches);
+      const baseOffline = mergeDiarySuggestResults(querySnapshot, [...mealMatches, ...localMatches], nativeMatches);
       renderModalSearchResultsList(modalType, baseOffline, querySnapshot, true);
 
       const offItems = await searchOpenFoodFacts(querySnapshot)
@@ -20137,18 +20383,20 @@
         return;
       }
 
+      const mealMatches = searchMealPlanTemplateItems(q);
       const localMatches = searchCombinedDatabase(q, 12);
-      renderModalSearchResultsList(modalType, localMatches, q, false);
+      const instantOffline = mergeDiarySuggestResults(q, mealMatches, localMatches);
+      renderModalSearchResultsList(modalType, instantOffline, q, false);
 
       if (typeof hasNativeFoodDbBridge === "function" && hasNativeFoodDbBridge()) {
         window._modalSearchTimers[modalType] = setTimeout(async () => {
-          const nativeRes = await nativeFoodDbSearch(q, 25);
+          const nativeRes = await nativeFoodDbSearch(q, 25).catch(() => []);
           if (seq !== window._modalSearchReqSeq[modalType]) return;
           const curQ = (document.getElementById(cfg.inputId)?.value || "").trim();
           if (curQ !== q) return;
-          const merged = mergeDiarySuggestResults(q, localMatches, nativeRes);
+          const merged = mergeDiarySuggestResults(q, instantOffline, nativeRes);
           renderModalSearchResultsList(modalType, merged, q, false);
-        }, 95);
+        }, 90);
       }
     }
 
@@ -20163,9 +20411,9 @@
     }
     window.triggerModalOnlineSearch = triggerModalOnlineSearch;
 
-    function openScannerForPlanModal(modalType) {
+    function openScannerForPlanModal(modalType, mode = "auto") {
       window._scannerTargetCtx = { modal: modalType };
-      openScanner("auto", true);
+      openScanner(mode || "auto", true);
     }
     window.openScannerForPlanModal = openScannerForPlanModal;
 
@@ -20178,17 +20426,26 @@
       const m = window._currentAddMealMatches?.[idx];
       if (!m) return;
       const defaultW = resolveDefaultPortionWeight(m);
+      const packW = Number(m.packWeightG || m.packageNetWeight) || (defaultW !== 100 && !m.isPiece ? defaultW : undefined);
+      const pieceW = (!m.disabledPiece && (m.isPiece || Number(m.pieceWeightG || m.pieceWeight) > 0))
+        ? (Number(m.pieceWeightG || m.pieceWeight || m.standardUnitWeight) || undefined)
+        : undefined;
       const item = {
         name: m.name,
         brand: getFoodBrand(m),
+        barcode: m.barcode || undefined,
         cal100: Number(m.cal ?? m.cal100 ?? 0),
         p100: Number(m.p ?? m.p100 ?? 0),
         f100: Number(m.f ?? m.f100 ?? 0),
         c100: Number(m.c ?? m.c100 ?? 0),
         weight: defaultW,
-        packageNetWeight: m.packageNetWeight || (defaultW !== 100 ? defaultW : undefined),
-        isPiece: Boolean(m.isPiece),
-        pieceWeight: m.isPiece ? (m.pieceWeight || m.standardUnitWeight || m.unitWeight || undefined) : (m.pieceWeight || m.standardUnitWeight || undefined)
+        packWeightG: packW,
+        packageNetWeight: packW,
+        isPiece: Boolean(m.isPiece && !m.disabledPiece),
+        disabledPiece: Boolean(m.disabledPiece),
+        pieceWeightG: pieceW,
+        pieceWeight: pieceW,
+        source: m.source || ""
       };
       selectAddMealProductCandidate(item);
     }
@@ -22208,17 +22465,26 @@
       const m = window._currentOverrideMatches?.[idx];
       if (!m) return;
       const defaultW = resolveDefaultPortionWeight(m);
+      const packW = Number(m.packWeightG || m.packageNetWeight) || (defaultW !== 100 && !m.isPiece ? defaultW : undefined);
+      const pieceW = (!m.disabledPiece && (m.isPiece || Number(m.pieceWeightG || m.pieceWeight) > 0))
+        ? (Number(m.pieceWeightG || m.pieceWeight || m.standardUnitWeight) || undefined)
+        : undefined;
       const item = {
         name: m.name,
         brand: getFoodBrand(m),
+        barcode: m.barcode || undefined,
         cal100: Number(m.cal ?? m.cal100 ?? 0),
         p100: Number(m.p ?? m.p100 ?? 0),
         f100: Number(m.f ?? m.f100 ?? 0),
         c100: Number(m.c ?? m.c100 ?? 0),
         weight: defaultW,
-        packageNetWeight: m.packageNetWeight || (defaultW !== 100 ? defaultW : undefined),
-        isPiece: Boolean(m.isPiece),
-        pieceWeight: m.isPiece ? (m.pieceWeight || m.standardUnitWeight || m.unitWeight || undefined) : (m.pieceWeight || m.standardUnitWeight || undefined)
+        packWeightG: packW,
+        packageNetWeight: packW,
+        isPiece: Boolean(m.isPiece && !m.disabledPiece),
+        disabledPiece: Boolean(m.disabledPiece),
+        pieceWeightG: pieceW,
+        pieceWeight: pieceW,
+        source: m.source || ""
       };
       selectOverrideCandidate(item);
     }
@@ -22732,21 +22998,22 @@
     function parseQueryAndWeight(raw) {
       const cleaned = stripEmojis(raw).trim();
       let weight = null, pieceCount = null, namePart = cleaned;
-      const weightMatch = cleaned.match(/(\d+(?:[.,]\d+)?)\s*(?:кг|kg|г|гр|g|грамм[а-я]*|мл|ml)(?![а-яa-z0-9])/i);
-      const countMatch = cleaned.match(/(\d+(?:[.,]\d+)?)\s*(?:шт|штук[а-я]*|порц[а-я]*|кусок[а-я]*|куска|ломтик[а-я]*)(?![а-яa-z0-9])/i);
-      const trailingNum = cleaned.match(/\s+(\d{2,4})$/);
+      const weightMatch = cleaned.match(/(\d+(?:[.,]\d+)?)\s*(кг|kg|л|l|литр[а-я]*|грамм[а-я]*|гр|г|g|мл|ml)(?![а-яa-z0-9%])/i);
+      const countMatch = cleaned.match(/(\d+(?:[.,]\d+)?)\s*(шт|штук[а-я]*|порц[а-я]*|кусок[а-я]*|куска|ломтик[а-я]*)(?![а-яa-z0-9])/i);
+      const trailingNum = cleaned.match(/(?:^|\s)(\d{2,4})$/);
 
       if (weightMatch) {
         let num = parseFloat(weightMatch[1].replace(",", "."));
-        if (/кг|kg/i.test(weightMatch[0])) num *= 1000;
+        const unitToken = (weightMatch[2] || "").toLowerCase();
+        if (/^(?:кг|kg|л|l|литр)/i.test(unitToken)) num *= 1000;
         weight = Math.round(num);
-        namePart = cleaned.replace(weightMatch[0], "").trim();
+        namePart = cleaned.replace(weightMatch[0], " ").replace(/\s+/g, " ").trim();
       } else if (countMatch) {
         pieceCount = parseFloat(countMatch[1].replace(",", "."));
-        namePart = cleaned.replace(countMatch[0], "").trim();
+        namePart = cleaned.replace(countMatch[0], " ").replace(/\s+/g, " ").trim();
       } else if (trailingNum) {
         weight = parseFloat(trailingNum[1]);
-        namePart = cleaned.replace(trailingNum[0], "").trim();
+        namePart = cleaned.slice(0, trailingNum.index).trim();
       }
       return { query: namePart.toLowerCase(), rawText: cleaned, explicitWeight: weight, pieceCount };
     }
@@ -23088,17 +23355,37 @@
       `;
     }
 
+    function renderSuggestNotFoundFooterHTML(query, sourceModal = "diary") {
+      const isNative = typeof hasNativeFoodDbBridge === "function" && hasNativeFoodDbBridge();
+      const ocrBtn = isNative
+        ? (sourceModal === "diary"
+            ? `<button type="button" onclick="openScanner('ocr')" class="w-full py-2 px-3 border-t border-white/[0.06] text-center text-[11px] mono text-zinc-300 hover:text-white bg-white/[0.02] hover:bg-white/[0.06] transition flex items-center justify-center gap-1.5"><span>Сфоткать этикетку (OCR)</span></button>`
+            : `<button type="button" onclick="openScannerForPlanModal('${sourceModal}', 'ocr')" class="w-full py-2 px-3 rounded-xl border border-white/[0.08] text-center text-[11px] mono text-zinc-300 hover:text-white bg-white/[0.02] hover:bg-white/[0.06] transition flex items-center justify-center gap-1.5"><span>Сфоткать этикетку (OCR)</span></button>`)
+        : "";
+      const onlineBtn = sourceModal === "diary"
+        ? `<button type="button" onclick="searchOpenFoodFactsAndShow(document.getElementById('foodInput')?.value || '')" class="w-full py-2 px-3 border-t border-white/[0.06] text-center text-[10.5px] mono text-zinc-400 hover:text-white hover:bg-white/[0.04] transition flex items-center justify-center gap-1.5"><svg class="w-3 h-3 text-zinc-500 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg><span>Найти онлайн (OpenFoodFacts) →</span></button>`
+        : `<button type="button" onclick="triggerModalOnlineSearch('${sourceModal}')" class="w-full py-2 px-3 rounded-xl border border-white/[0.08] bg-white/[0.02] hover:bg-white/[0.06] text-center text-[10.5px] mono text-zinc-400 hover:text-white active:scale-95 transition flex items-center justify-center gap-1.5"><span>Онлайн-поиск (OpenFoodFacts) →</span></button>`;
+      const showAiBtn = sourceModal === "diary"
+        && typeof isAiFeaturesVisible === "function" && isAiFeaturesVisible()
+        && typeof hasConfiguredAiKey === "function" && hasConfiguredAiKey();
+      const aiBtn = showAiBtn
+        ? `<button type="button" onclick="triggerExplicitAiFoodSearch(document.getElementById('foodInput')?.value || '')" class="w-full py-2 px-3 border-t border-white/[0.06] text-center text-[10.5px] mono text-zinc-400 hover:text-white hover:bg-white/[0.04] transition flex items-center justify-center gap-1.5"><span>Оценить через ИИ →</span></button>`
+        : "";
+      return `${getSuggestFooterCreateBtnHTML(sourceModal)}${ocrBtn}${onlineBtn}${aiBtn}`;
+    }
+    window.renderSuggestNotFoundFooterHTML = renderSuggestNotFoundFooterHTML;
+
     function renderLiveSuggestList(list, matches, explicitWeight, pieceCount, skipCreateBtn = false) {
       const itemsToRender = matches.slice(0, 20);
       list.innerHTML = itemsToRender.map((item, idx) => {
         const isPieceLike = Boolean(item.isPiece || pieceCount);
         const unitW = Number(isPieceLike
-          ? (item.pieceWeight || item.pieceWeightG || (item.standardUnitWeight !== null ? item.standardUnitWeight : 0) || item.unitWeight || item.defaultWeight || 100)
+          ? (item.pieceWeight || item.pieceWeightG || (item.standardUnitWeight !== null ? item.standardUnitWeight : 0) || item.packWeightG || item.packageNetWeight || item.unitWeight || item.defaultWeight || 100)
           : (item.unitWeight || item.defaultWeight || item.packWeightG || item.packageNetWeight || (item.standardUnitWeight !== null ? item.standardUnitWeight : 0) || 100));
-        const defaultW = Number(item.isPiece
-          ? (item.pieceWeight || item.pieceWeightG || (item.standardUnitWeight !== null ? item.standardUnitWeight : 0) || item.unitWeight || item.defaultWeight || 100)
-          : (item.unitWeight || item.defaultWeight || item.packWeightG || item.packageNetWeight || 100));
-        const w = explicitWeight || (pieceCount ? Math.round(pieceCount * unitW) : Math.round(defaultW));
+        const defaultW = (typeof resolveDefaultPortionWeight === "function")
+          ? resolveDefaultPortionWeight(item)
+          : Number(item.unitWeight || item.defaultWeight || item.packWeightG || item.packageNetWeight || 100);
+        const w = explicitWeight || (pieceCount ? Math.max(1, Math.round(pieceCount * unitW)) : Math.round(defaultW));
         return renderFatSecretSearchItemHTML(item, idx, `selectSuggestedItem(${idx}, ${w})`, explicitWeight, pieceCount, false);
       }).join("");
       if (!skipCreateBtn) {
@@ -23158,33 +23445,24 @@
         if (combined.length === 0) {
           box.classList.remove("hidden");
           list.innerHTML = `
-            <button type="button" onclick="searchOpenFoodFactsAndShow(document.getElementById('foodInput')?.value || '')" class="w-full py-2.5 px-3 text-center text-xs mono text-zinc-300 hover:text-white hover:bg-white/[0.04] transition flex items-center justify-center gap-2">
-              <svg class="w-3.5 h-3.5 text-zinc-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
-              <span>Онлайн-поиск «${escapeHtml(query)}» (OpenFoodFacts) →</span>
-            </button>
-            ${getSuggestFooterCreateBtnHTML("diary")}
+            <div class="py-2.5 px-3 text-center text-[11px] mono text-zinc-500">В локальной базе не найдено «${escapeHtml(query)}»</div>
+            ${renderSuggestNotFoundFooterHTML(query, "diary")}
           `;
           return;
         }
         box.classList.remove("hidden");
         window._currentMatches = combined;
         renderLiveSuggestList(list, combined, explicitWeight, pieceCount, true);
-        list.insertAdjacentHTML("beforeend", `
-          <button type="button" onclick="searchOpenFoodFactsAndShow(document.getElementById('foodInput')?.value || '')" class="w-full py-2 px-3 border-t border-white/[0.06] text-center text-[10.5px] mono text-zinc-400 hover:text-white hover:bg-white/[0.04] transition flex items-center justify-center gap-1.5">
-            <svg class="w-3 h-3 text-zinc-500 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
-            <span>Онлайн-поиск OpenFoodFacts →</span>
-          </button>
-          ${getSuggestFooterCreateBtnHTML("diary")}
-        `);
+        list.insertAdjacentHTML("beforeend", renderSuggestNotFoundFooterHTML(query, "diary"));
       };
 
       // Instant 0ms render from customHistory + JS baseline
       renderListNow(localMatches);
 
-      // Debounced 90ms native SQLite FTS5 query (offline, <15ms)
+      // Debounced 95ms native SQLite FTS5 query (offline, <15ms, без сетевых запросов)
       if (typeof hasNativeFoodDbBridge === "function" && hasNativeFoodDbBridge()) {
         window._liveSuggestDebounceTimer = setTimeout(async () => {
-          const nativeRes = await nativeFoodDbSearch(query, 25);
+          const nativeRes = await nativeFoodDbSearch(query, 25).catch(() => []);
           if (reqToken !== window._liveSuggestReqSeq) return;
           const curVal = document.getElementById("foodInput")?.value || "";
           if (parseQueryAndWeight(curVal).query !== query) return;
@@ -23192,7 +23470,7 @@
           if (merged.length > 0 || localMatches.length > 0) {
             renderListNow(merged);
           }
-        }, 90);
+        }, 95);
       }
     }
 
@@ -23434,6 +23712,77 @@
     }
     window.submitCreateCustomFood = submitCreateCustomFood;
 
+    function isUnambiguousFoodMatch(matches, query) {
+      if (!Array.isArray(matches) || matches.length === 0) return false;
+      if (matches.length === 1) return true;
+      const qNorm = normalizeSearchText(query || "");
+      if (!qNorm) return false;
+      const firstNorm = normalizeSearchText(matches[0].name || "");
+      const secondNorm = normalizeSearchText(matches[1].name || "");
+      if (firstNorm === qNorm && secondNorm !== qNorm) return true;
+      return false;
+    }
+
+    function openPortionCardForProduct(item, explicitWeight = null, pieceCount = null) {
+      if (!item) return;
+      const singleW = Number(item.pieceWeight || item.pieceWeightG || (item.standardUnitWeight !== null ? item.standardUnitWeight : 0) || item.packWeightG || item.packageNetWeight || item.unitWeight || item.defaultWeight || 100);
+      const resolvedW = explicitWeight
+        ? Math.round(explicitWeight)
+        : (pieceCount ? Math.max(1, Math.round(pieceCount * singleW)) : resolveDefaultPortionWeight(item));
+
+      window._scannerTargetCtx = null;
+      setWebScannerChromeVisible(false);
+      const modal = document.getElementById("scannerModal");
+      const confirmBtn = document.querySelector("#scannedResultCard button[onclick='confirmScannedProduct()']");
+      if (confirmBtn) confirmBtn.textContent = "+ Добавить в Сегодня";
+      modal?.classList.add("open");
+      showScannedCard({
+        ...item,
+        cal100: Number(item.cal ?? item.cal100 ?? 0),
+        p100: Number(item.p ?? item.p100 ?? 0),
+        f100: Number(item.f ?? item.f100 ?? 0),
+        c100: Number(item.c ?? item.c100 ?? 0),
+        weight: resolvedW,
+        pieceCount: pieceCount || undefined,
+        source: item.source || "База РФ"
+      });
+      if (typeof window.checkModalVisibilityToNative === "function") {
+        window.checkModalVisibilityToNative();
+      }
+    }
+    window.openPortionCardForProduct = openPortionCardForProduct;
+
+    window.triggerExplicitAiFoodSearch = async function(rawQuery) {
+      if (typeof hasConfiguredAiKey === "function" && !hasConfiguredAiKey()) {
+        showToast("Добавьте API-ключ во вкладке «База и ИИ»", true);
+        if (typeof openSettings === "function") openSettings("api");
+        return;
+      }
+      const { query, explicitWeight, pieceCount } = parseQueryAndWeight(rawQuery || "");
+      if (!query) return;
+      const box = document.getElementById("liveSuggestBox");
+      const list = document.getElementById("liveSuggestList");
+      if (!box || !list) return;
+      box.classList.remove("hidden");
+      list.innerHTML = `
+        <div class="py-3 px-3 text-center text-[11px] mono text-zinc-400 flex items-center justify-center gap-2">
+          <span class="w-1.5 h-1.5 rounded-full bg-[var(--accent-cal)] animate-ping"></span>
+          <span>Оцениваем «${escapeHtml(query)}» через ИИ...</span>
+        </div>
+      `;
+      const aiItems = await fetchAiRussianFoodSearch(query).catch(() => []);
+      if (!Array.isArray(aiItems) || aiItems.length === 0) {
+        list.innerHTML = `
+          <div class="p-3 text-center text-xs text-zinc-400 mono">ИИ не вернул вариантов по запросу «${escapeHtml(query)}»</div>
+          ${renderSuggestNotFoundFooterHTML(query, "diary")}
+        `;
+        return;
+      }
+      window._currentMatches = aiItems;
+      renderLiveSuggestList(list, aiItems, explicitWeight, pieceCount, true);
+      list.insertAdjacentHTML("beforeend", renderSuggestNotFoundFooterHTML(query, "diary"));
+    };
+
     async function handleTextSubmit(e) {
       if (e) e.preventDefault();
       const input = document.getElementById("foodInput");
@@ -23441,57 +23790,53 @@
       if (!raw) return;
 
       const { query, explicitWeight, pieceCount } = parseQueryAndWeight(raw);
+      const searchQ = query || raw;
       const box = document.getElementById("liveSuggestBox");
       const list = document.getElementById("liveSuggestList");
       if (!box || !list) return;
 
-      box.classList.remove("hidden");
-
-      // 1. Локальный поиск + нативный SQLite FTS5 (<15мс, 100% оффлайн и без ИИ)
-      const localMatches = searchCombinedDatabase(query, 20);
+      // 1. Детерминированный 100% оффлайн-поиск: customHistory + JS + SQLite FTS5 (<15мс, БЕЗ вызова ИИ)
+      const localMatches = searchCombinedDatabase(searchQ, 20);
       const nativeMatches = (typeof nativeFoodDbSearch === "function")
-        ? await nativeFoodDbSearch(query, 25)
+        ? await nativeFoodDbSearch(searchQ, 25).catch(() => [])
         : [];
-      const offlineCombined = mergeDiarySuggestResults(query, localMatches, nativeMatches);
+      const offlineCombined = mergeDiarySuggestResults(searchQ, localMatches, nativeMatches);
 
       if (offlineCombined.length > 0) {
         window._currentMatches = offlineCombined;
+
+        if (isUnambiguousFoodMatch(offlineCombined, searchQ)) {
+          const top = offlineCombined[0];
+          if (explicitWeight || pieceCount) {
+            const singleW = Number(top.pieceWeight || top.pieceWeightG || (top.standardUnitWeight !== null ? top.standardUnitWeight : 0) || top.packWeightG || top.packageNetWeight || top.unitWeight || top.defaultWeight || 100);
+            const finalW = explicitWeight
+              ? Math.round(explicitWeight)
+              : Math.max(1, Math.round(pieceCount * singleW));
+            selectSuggestedItem(0, finalW);
+            showToast(`Добавлено: ${top.name} (${finalW}г)`);
+            return;
+          }
+          if (input) input.value = "";
+          handleInputSuggest("");
+          if (input) input.blur();
+          openPortionCardForProduct(top, null, null);
+          return;
+        }
+
+        box.classList.remove("hidden");
         renderLiveSuggestList(list, offlineCombined, explicitWeight, pieceCount, true);
-        list.insertAdjacentHTML("beforeend", `
-          <button type="button" onclick="searchOpenFoodFactsAndShow(document.getElementById('foodInput')?.value || '')" class="w-full py-2 px-3 border-t border-white/[0.06] text-center text-[10.5px] mono text-zinc-400 hover:text-white hover:bg-white/[0.04] transition flex items-center justify-center gap-1.5">
-            <svg class="w-3 h-3 text-zinc-500 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
-            <span>Доискать онлайн (OpenFoodFacts) →</span>
-          </button>
-          ${getSuggestFooterCreateBtnHTML("diary")}
-        `);
+        list.insertAdjacentHTML("beforeend", renderSuggestNotFoundFooterHTML(searchQ, "diary"));
         return;
       }
 
-      // 2. Прямой онлайн-фоллбэк только на OpenFoodFacts (без ИИ / VPN / Cloudflare)
+      // 2. Ничего не найдено локально: остаёмся в оффлайне, НЕ вызываем ИИ автоматически
+      box.classList.remove("hidden");
       list.innerHTML = `
-        <div class="py-2.5 px-3 text-center text-[11px] mono text-zinc-400 flex items-center justify-center gap-2">
-          <span class="w-1.5 h-1.5 rounded-full bg-[var(--accent-cal)] animate-ping"></span>
-          <span>Ищем «${escapeHtml(query)}» в OpenFoodFacts...</span>
+        <div class="p-3 text-center text-xs text-zinc-400 mono">
+          В локальной базе не найдено «${escapeHtml(searchQ)}»
         </div>
-        ${getSuggestFooterCreateBtnHTML("diary")}
+        ${renderSuggestNotFoundFooterHTML(searchQ, "diary")}
       `;
-
-      const offItems = await searchOpenFoodFacts(query).catch(() => []);
-      const curRaw = stripEmojis(document.getElementById("foodInput")?.value || "").trim();
-      if (curRaw !== raw) return;
-
-      if (!Array.isArray(offItems) || offItems.length === 0) {
-        list.innerHTML = `
-          <div class="p-3 text-center text-xs text-zinc-500 mono">
-            Ничего не найдено по запросу «${escapeHtml(query)}»
-          </div>
-          ${getSuggestFooterCreateBtnHTML("diary")}
-        `;
-        return;
-      }
-
-      window._currentMatches = offItems;
-      renderLiveSuggestList(list, offItems, explicitWeight, pieceCount, false);
     }
 
     function applyScannedProductToPlanModal(product) {
@@ -23542,8 +23887,8 @@
       const subEl = document.getElementById("scannerModalSubtitle");
       if (titleEl && subEl) {
         if (show) {
-          titleEl.textContent = "Оценка блюда (ИИ)";
-          subEl.textContent = "Сделай фото тарелки или упаковки для распознавания";
+          titleEl.textContent = "Сканер продуктов";
+          subEl.textContent = "Штрихкод и распознавание этикетки КБЖУ оффлайн";
         } else {
           titleEl.textContent = "Выбор порции";
           subEl.textContent = "Уточните вес или количество штук перед добавлением";
@@ -23553,6 +23898,11 @@
     window.setWebScannerChromeVisible = setWebScannerChromeVisible;
 
     function openWebDishScannerFallback() {
+      if (typeof hasConfiguredAiKey === "function" && !hasConfiguredAiKey()) {
+        showToast("Для ИИ-оценки блюда добавьте API-ключ в Настройки → База и ИИ", true);
+        if (typeof openSettings === "function") openSettings("api");
+        return;
+      }
       window._lastScannerBase64 = null;
       document.getElementById("scannedResultCard")?.classList.add("hidden");
       document.getElementById("scannedAlternativesBox")?.classList.add("hidden");
@@ -23565,6 +23915,10 @@
           : "+ Добавить в Сегодня";
       }
       setWebScannerChromeVisible(true);
+      const dishTitleEl = document.getElementById("scannerModalTitle");
+      const dishSubEl = document.getElementById("scannerModalSubtitle");
+      if (dishTitleEl) dishTitleEl.textContent = "Оценка блюда по фото (ИИ)";
+      if (dishSubEl) dishSubEl.textContent = "Опциональный ИИ-режим по фото тарелки";
       document.getElementById("scannerModal")?.classList.add("open");
       setScannerLoadingState(false);
       setScannerMode("dish", true);
@@ -23675,7 +24029,8 @@
         const nativeMode = (mode === "label" || mode === "ocr") ? "ocr" : "barcode";
         const handler = getNativeFoodDbHandler();
         if (handler) {
-          handler.postMessage({ action: "openNativeScanner", mode: nativeMode });
+          const showAi = (typeof isAiFeaturesVisible === "function") ? isAiFeaturesVisible() : false;
+          handler.postMessage({ action: "openNativeScanner", mode: nativeMode, showAiFeatures: showAi });
           return;
         }
       }
@@ -24433,6 +24788,8 @@
         }
         renderBackupKeysUI();
         syncKeyFieldUI();
+        if (typeof syncShowAiFeaturesUI === "function") syncShowAiFeaturesUI();
+        if (typeof refreshFoodDbStatsUI === "function") refreshFoodDbStatsUI();
         setGoalCalcMode(state.goalCalcMode || "auto", true);
         updateMacroSumCheck();
         switchSettingsTab(initialTab || window.currentSettingsTab || "goals", true);
@@ -24589,6 +24946,8 @@
       if (tab === "api") {
         renderBackupKeysUI();
         syncKeyFieldUI();
+        if (typeof syncShowAiFeaturesUI === "function") syncShowAiFeaturesUI();
+        if (typeof refreshFoodDbStatsUI === "function") refreshFoodDbStatsUI();
         updateSettingsViewportHeight("api");
       }
       if (tab === "style") {
@@ -25205,6 +25564,8 @@
     }
     renderBackupKeysUI();
     syncKeyFieldUI();
+    if (typeof syncShowAiFeaturesUI === "function") syncShowAiFeaturesUI();
+    if (typeof refreshFoodDbStatsUI === "function") refreshFoodDbStatsUI();
   </script>
   
   <script id="formUpgradePatchV10">
@@ -30007,6 +30368,12 @@
         : (window._scannerReqToken = (window._scannerReqToken || 0) + 1);
       const isScanStillValid = () => reqToken === window._scannerReqToken && Boolean(document.getElementById("scannerModal")?.classList.contains("open"));
 
+      if (typeof hasConfiguredAiKey === "function" && !hasConfiguredAiKey()) {
+        setScannerLoadingState(false);
+        showToast("ИИ-оценка по фото опциональна: добавьте API-ключ в Настройки → База и ИИ", true);
+        return;
+      }
+
       let cleanBase64 = String(base64Data || "").trim();
       if (cleanBase64.includes(",")) cleanBase64 = cleanBase64.split(",")[1];
       cleanBase64 = cleanBase64.replace(/\s+/g, "");
@@ -30211,7 +30578,7 @@ ${knownPiecesContext}
     };
 
     // =========================================================================
-    // 5. РЕЗЕРВНОЕ КОПИРОВАНИЕ БАЗЫ (BACKUP JSON)
+    // 5. РЕЗЕРВНОЕ КОПИРОВАНИЕ БАЗЫ (BACKUP JSON + SQLITE user_food_v3)
     // =========================================================================
     const apiPanel = document.getElementById("panelApi");
     if (apiPanel && !document.getElementById("backupManagerCard")) {
@@ -30219,9 +30586,9 @@ ${knownPiecesContext}
         <div id="backupManagerCard" class="bg-zinc-900/60 border border-white/[0.06] rounded-2xl p-3.5 space-y-3">
           <div class="flex items-center justify-between">
             <span class="text-xs font-semibold text-white uppercase tracking-wide">Резервная копия базы</span>
-            <span class="text-[10px] mono px-2 py-0.5 rounded-full bg-white/[0.04] border border-white/10 text-zinc-400">JSON</span>
+            <span class="text-[10px] mono px-2 py-0.5 rounded-full bg-white/[0.04] border border-white/10 text-zinc-400">JSON + SQLite</span>
           </div>
-          <div class="text-[11px] text-zinc-400 -mt-1 leading-snug">Экспорт и восстановление рациона, весов и настроек</div>
+          <div class="text-[11px] text-zinc-400 -mt-1 leading-snug">Экспорт и восстановление рациона, вашей базы продуктов, весов и настроек</div>
           <div class="grid grid-cols-2 gap-2">
             <button type="button" onclick="exportFullDatabaseBackup()" class="py-2.5 px-3 rounded-xl accent-btn text-xs font-semibold">Экспорт в буфер</button>
             <button type="button" onclick="toggleBackupImportArea()" class="py-2.5 px-3 rounded-xl bg-white/10 hover:bg-white/15 text-white font-semibold text-xs active:scale-95 transition">Импорт базы</button>
@@ -30235,29 +30602,34 @@ ${knownPiecesContext}
     }
 
     window.exportFullDatabaseBackup = async function() {
+      const userFoodDbV3 = (typeof nativeFoodDbExportUserProducts === "function")
+        ? await nativeFoodDbExportUserProducts().catch(() => [])
+        : [];
       const jsonStr = JSON.stringify({
-        version: 15,
+        version: 16,
         exportedAt: new Date().toISOString(),
         apiKey: getEffectiveApiKey(),
         backupApiKeys: Array.isArray(state.backupApiKeys) ? state.backupApiKeys : [],
+        userFoodDbV3: Array.isArray(userFoodDbV3) ? userFoodDbV3 : [],
         state
       });
       const wrap = document.getElementById("backupImportWrap"), area = document.getElementById("backupJsonArea");
       if (wrap && area) { wrap.classList.remove("hidden"); area.value = jsonStr; }
       const hasNativeMedia = (typeof extractActiveNoteMediaFiles === "function") && extractActiveNoteMediaFiles(state.workout?.exerciseNotes).length > 0;
+      const dbCountNote = (Array.isArray(userFoodDbV3) && userFoodDbV3.length > 0) ? ` (+${userFoodDbV3.length} прод. SQLite)` : "";
       const mediaNote = hasNativeMedia ? " (фото/видео заметки остаются локально на iPhone)" : "";
       try {
-        if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(jsonStr); showToast("Копия базы скопирована в буфер" + mediaNote); return; }
+        if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(jsonStr); showToast("Копия базы скопирована в буфер" + dbCountNote + mediaNote); return; }
       } catch (e) {}
       if (area) { area.select(); document.execCommand("copy"); }
-      showToast("Код базы готов в поле ниже" + mediaNote);
+      showToast("Код базы готов в поле ниже" + dbCountNote + mediaNote);
     };
 
     window.toggleBackupImportArea = function() {
       document.getElementById("backupImportWrap")?.classList.toggle("hidden");
     };
 
-    window.importFullDatabaseFromText = function() {
+    window.importFullDatabaseFromText = async function() {
       const raw = document.getElementById("backupJsonArea")?.value.trim();
       if (!raw) { showToast("Вставьте JSON-код в поле", true); return; }
 
@@ -30391,12 +30763,27 @@ ${knownPiecesContext}
       state.updatedAt = Date.now();
       applyTheme(state.themeId || "monolith", true);
       saveState(true);
+
+      let sqliteImportedCount = 0;
+      if (Array.isArray(parsed.userFoodDbV3) && parsed.userFoodDbV3.length > 0 && typeof nativeFoodDbImportUserProducts === "function") {
+        const importRes = await nativeFoodDbImportUserProducts(parsed.userFoodDbV3).catch(() => null);
+        if (importRes && importRes.ok) {
+          sqliteImportedCount = Number(importRes.imported) || 0;
+        }
+      }
+
+      if (typeof syncShowAiFeaturesToNative === "function") syncShowAiFeaturesToNative();
+      if (typeof syncShowAiFeaturesUI === "function") syncShowAiFeaturesUI();
+      if (typeof refreshFoodDbStatsUI === "function") refreshFoodDbStatsUI();
+
       renderAll();
       if (typeof renderWorkoutAll === "function") renderWorkoutAll();
       if (typeof renderBackupKeysUI === "function") renderBackupKeysUI();
       syncKeyFieldUI();
       document.getElementById("backupImportWrap")?.classList.add("hidden");
-      showToast("База успешно восстановлена");
+      showToast(sqliteImportedCount > 0
+        ? `База восстановлена (+${sqliteImportedCount} прод. SQLite)`
+        : "База успешно восстановлена");
     };
 
     stripEmojisInNode(document.body);

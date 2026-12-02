@@ -26,9 +26,14 @@ final class WebViewModel: ObservableObject {
         let d = UserDefaults(suiteName: "group.com.macro.shared")
         return d?.string(forKey: "barAccentHex") ?? d?.string(forKey: "calHex") ?? "#D62828"
     }()
+    @Published var showAiFeatures: Bool = (UserDefaults.standard.object(forKey: "form_show_ai_features_v1") as? Bool) ?? false
 
-    func presentNativeScanner(mode: NativeScannerMode = .barcode, prefillBarcode: String? = nil) {
+    func presentNativeScanner(mode: NativeScannerMode = .barcode, prefillBarcode: String? = nil, showAiFeatures: Bool? = nil) {
         let showBlock = {
+            if let showAiFeatures {
+                self.showAiFeatures = showAiFeatures
+                UserDefaults.standard.set(showAiFeatures, forKey: "form_show_ai_features_v1")
+            }
             self.nativeScannerInitialMode = mode
             self.nativeScannerPrefillBarcode = prefillBarcode
             self.isNativeScannerPresented = true
@@ -1150,7 +1155,16 @@ struct WebView: UIViewRepresentable {
                 let scannerMode: NativeScannerMode = (rawMode == "ocr" || rawMode == "label") ? .ocr : .barcode
                 let rawCode = (dict["barcode"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
                 let prefill = (rawCode?.isEmpty == false) ? rawCode : nil
-                WebViewModel.shared.presentNativeScanner(mode: scannerMode, prefillBarcode: prefill)
+                let showAi = (dict["showAiFeatures"] as? Bool) ?? (dict["showAiFeatures"] as? NSNumber)?.boolValue
+                WebViewModel.shared.presentNativeScanner(mode: scannerMode, prefillBarcode: prefill, showAiFeatures: showAi)
+                return
+            }
+            if action == "setShowAiFeatures" {
+                let enabled = (dict["enabled"] as? Bool) ?? ((dict["enabled"] as? NSNumber)?.boolValue ?? false)
+                DispatchQueue.main.async {
+                    WebViewModel.shared.showAiFeatures = enabled
+                    UserDefaults.standard.set(enabled, forKey: "form_show_ai_features_v1")
+                }
                 return
             }
             if action == "nativeFetchGemini" {
@@ -1203,6 +1217,52 @@ struct WebView: UIViewRepresentable {
                 FoodDatabaseManager.shared.upsertUserProduct(payload) { ok in
                     if !reqId.isEmpty {
                         self.emitFoodDbResponse(reqId: reqId, payload: ["ok": ok], webView: wv)
+                    }
+                }
+                return
+            }
+            if action == "foodDbGetStats" {
+                let reqId = dict["reqId"] as? String ?? ""
+                let wv = message.webView
+                FoodDatabaseManager.shared.getStats { stats in
+                    if !reqId.isEmpty {
+                        self.emitFoodDbResponse(reqId: reqId, payload: ["ok": true, "stats": stats], webView: wv)
+                    }
+                }
+                return
+            }
+            if action == "foodDbExportUserProducts" {
+                let reqId = dict["reqId"] as? String ?? ""
+                let wv = message.webView
+                FoodDatabaseManager.shared.exportUserProducts { items in
+                    if !reqId.isEmpty {
+                        self.emitFoodDbResponse(reqId: reqId, payload: ["ok": true, "items": items], webView: wv)
+                    }
+                }
+                return
+            }
+            if action == "foodDbImportUserProducts" {
+                let reqId = dict["reqId"] as? String ?? ""
+                let wv = message.webView
+                var itemsList: [[String: Any]]? = dict["items"] as? [[String: Any]]
+                if itemsList == nil, let rawArr = dict["items"] as? [Any] {
+                    itemsList = rawArr.compactMap { $0 as? [String: Any] }
+                }
+                if itemsList == nil,
+                   let jsonStr = dict["itemsJson"] as? String,
+                   let data = jsonStr.data(using: .utf8),
+                   let parsed = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] {
+                    itemsList = parsed
+                }
+                guard let itemsToImport = itemsList else {
+                    if !reqId.isEmpty {
+                        emitFoodDbResponse(reqId: reqId, payload: ["ok": false, "imported": 0, "totalUserCount": 0], webView: wv)
+                    }
+                    return
+                }
+                FoodDatabaseManager.shared.importUserProducts(itemsToImport) { result in
+                    if !reqId.isEmpty {
+                        self.emitFoodDbResponse(reqId: reqId, payload: result, webView: wv)
                     }
                 }
                 return
@@ -1907,7 +1967,8 @@ struct ContentView: View {
             NativeFoodScannerView(
                 initialMode: viewModel.nativeScannerInitialMode,
                 initialBarcode: viewModel.nativeScannerPrefillBarcode,
-                accentHex: viewModel.accentHex
+                accentHex: viewModel.accentHex,
+                showAiFeatures: viewModel.showAiFeatures
             ) { payload in
                 viewModel.emitNativeScannerResult(payload)
             }

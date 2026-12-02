@@ -915,4 +915,314 @@ nonisolated final class FoodDatabaseManager: @unchecked Sendable {
             completion(true)
         }
     }
+
+    func getStats(completion: @escaping ([String: Any]) -> Void) {
+        dbQueue.async { [weak self] in
+            guard let self = self else {
+                completion(["catalogCount": 0, "userCount": 0, "dbReady": false])
+                return
+            }
+            self.ensureDatabasesOpen()
+
+            var catalogCount = 0
+            if let cdb = self.catalogDb {
+                var stmt: OpaquePointer?
+                if sqlite3_prepare_v2(cdb, "SELECT COUNT(*) FROM products", -1, &stmt, nil) == SQLITE_OK {
+                    if sqlite3_step(stmt) == SQLITE_ROW {
+                        catalogCount = Int(sqlite3_column_int64(stmt, 0))
+                    }
+                }
+                sqlite3_finalize(stmt)
+            }
+
+            var userCount = 0
+            if let udb = self.userDb {
+                var stmt: OpaquePointer?
+                if sqlite3_prepare_v2(udb, "SELECT COUNT(*) FROM user_products", -1, &stmt, nil) == SQLITE_OK {
+                    if sqlite3_step(stmt) == SQLITE_ROW {
+                        userCount = Int(sqlite3_column_int64(stmt, 0))
+                    }
+                }
+                sqlite3_finalize(stmt)
+            }
+
+            completion([
+                "catalogCount": catalogCount,
+                "userCount": userCount,
+                "dbReady": (self.catalogDb != nil)
+            ])
+        }
+    }
+
+    func exportUserProducts(completion: @escaping ([[String: Any]]) -> Void) {
+        dbQueue.async { [weak self] in
+            guard let self = self else {
+                completion([])
+                return
+            }
+            self.ensureDatabasesOpen()
+            guard let udb = self.userDb else {
+                completion([])
+                return
+            }
+
+            let sql = """
+            SELECT norm_key, barcode, name, brand, cal100, p100, f100, c100,
+                   pack_weight_g, piece_weight_g, disabled_piece, unit_label,
+                   popularity, source, updated_at
+            FROM user_products
+            ORDER BY updated_at DESC, id DESC
+            """
+            var stmt: OpaquePointer?
+            guard sqlite3_prepare_v2(udb, sql, -1, &stmt, nil) == SQLITE_OK else {
+                completion([])
+                return
+            }
+            defer { sqlite3_finalize(stmt) }
+
+            var out: [[String: Any]] = []
+            while sqlite3_step(stmt) == SQLITE_ROW {
+                var row: [String: Any] = [
+                    "normKey": self.stringCol(stmt, col: 0),
+                    "name": self.stringCol(stmt, col: 2),
+                    "brand": self.stringCol(stmt, col: 3),
+                    "cal100": self.round1(sqlite3_column_double(stmt, 4)),
+                    "p100": self.round1(sqlite3_column_double(stmt, 5)),
+                    "f100": self.round1(sqlite3_column_double(stmt, 6)),
+                    "c100": self.round1(sqlite3_column_double(stmt, 7)),
+                    "disabledPiece": sqlite3_column_int(stmt, 10) != 0,
+                    "unitLabel": self.stringCol(stmt, col: 11),
+                    "popularity": Int(sqlite3_column_int(stmt, 12)),
+                    "source": self.stringCol(stmt, col: 13),
+                    "updatedAt": Int64(sqlite3_column_int64(stmt, 14))
+                ]
+                if let bc = self.stringOrNil(stmt, col: 1), !bc.isEmpty {
+                    row["barcode"] = bc
+                }
+                if let packW = self.doubleOrNil(stmt, col: 8), packW > 0 {
+                    row["packWeightG"] = self.round1(packW)
+                }
+                if let pieceW = self.doubleOrNil(stmt, col: 9), pieceW > 0 {
+                    row["pieceWeightG"] = self.round1(pieceW)
+                    row["isPiece"] = sqlite3_column_int(stmt, 10) == 0
+                } else {
+                    row["isPiece"] = false
+                }
+                out.append(row)
+            }
+            completion(out)
+        }
+    }
+
+    func importUserProducts(_ items: [[String: Any]], completion: @escaping ([String: Any]) -> Void) {
+        dbQueue.async { [weak self] in
+            guard let self = self else {
+                completion(["ok": false, "imported": 0, "totalUserCount": 0])
+                return
+            }
+            self.ensureDatabasesOpen()
+            guard let udb = self.userDb else {
+                completion(["ok": false, "imported": 0, "totalUserCount": 0])
+                return
+            }
+
+            if items.isEmpty {
+                var totalCount = 0
+                var countStmt: OpaquePointer?
+                if sqlite3_prepare_v2(udb, "SELECT COUNT(*) FROM user_products", -1, &countStmt, nil) == SQLITE_OK {
+                    if sqlite3_step(countStmt) == SQLITE_ROW {
+                        totalCount = Int(sqlite3_column_int64(countStmt, 0))
+                    }
+                }
+                sqlite3_finalize(countStmt)
+                completion(["ok": true, "imported": 0, "totalUserCount": totalCount])
+                return
+            }
+
+            guard sqlite3_exec(udb, "BEGIN IMMEDIATE TRANSACTION", nil, nil, nil) == SQLITE_OK else {
+                completion(["ok": false, "imported": 0, "totalUserCount": 0])
+                return
+            }
+
+            var imported = 0
+            var txFailed = false
+            let fallbackTs = Int64(Date().timeIntervalSince1970)
+
+            for raw in items {
+                let rawName = (raw["name"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                if rawName.isEmpty { continue }
+
+                let brand = (raw["brand"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                let barcode = self.cleanBarcode(raw["barcode"] as? String)
+                let cal100 = Self.num(raw["cal100"] ?? raw["cal"]) ?? 0
+                let p100 = Self.num(raw["p100"] ?? raw["p"]) ?? 0
+                let f100 = Self.num(raw["f100"] ?? raw["f"]) ?? 0
+                let c100 = Self.num(raw["c100"] ?? raw["c"]) ?? 0
+                if cal100 <= 0 && p100 <= 0 && f100 <= 0 && c100 <= 0 { continue }
+
+                let disabledPiece = (raw["disabledPiece"] as? Bool) ?? ((raw["disabledPiece"] as? NSNumber)?.boolValue ?? false)
+                let packW = Self.num(raw["packWeightG"] ?? raw["packageNetWeight"])
+                let rawPieceW = disabledPiece ? nil : Self.num(raw["pieceWeightG"] ?? raw["pieceWeight"] ?? raw["standardUnitWeight"])
+                let pieceW = (rawPieceW != nil && rawPieceW! > 0) ? rawPieceW : nil
+                let unitLabel = (raw["unitLabel"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+                    ?? (pieceW != nil ? "шт" : ((packW ?? 0) > 0 ? "уп" : "г"))
+                let popularity = max(5000, Int(Self.num(raw["popularity"]) ?? 5000))
+                let source = (raw["source"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+                    ? (raw["source"] as? String ?? "Моя база")
+                    : "Моя база"
+                let updatedAt = Int64(Self.num(raw["updatedAt"]) ?? Double(fallbackTs))
+
+                let providedNormKey = (raw["normKey"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+                let computedNorm = self.normalizeText(brand.isEmpty ? rawName : "\(brand) \(rawName)")
+                let normKey: String = {
+                    if let k = providedNormKey, !k.isEmpty { return k }
+                    if let bc = barcode { return "bc:\(bc)" }
+                    return "nm:\(computedNorm)"
+                }()
+                let searchNorm = self.enrichSearchNorm(name: rawName, brand: brand)
+
+                var existingId: Int64?
+                if let bc = barcode {
+                    var findStmt: OpaquePointer?
+                    if sqlite3_prepare_v2(udb, "SELECT id FROM user_products WHERE barcode = ? LIMIT 1", -1, &findStmt, nil) == SQLITE_OK {
+                        self.bindText(findStmt, index: 1, value: bc)
+                        if sqlite3_step(findStmt) == SQLITE_ROW {
+                            existingId = sqlite3_column_int64(findStmt, 0)
+                        }
+                    }
+                    sqlite3_finalize(findStmt)
+                }
+                if existingId == nil {
+                    var findStmt: OpaquePointer?
+                    if sqlite3_prepare_v2(udb, "SELECT id FROM user_products WHERE norm_key = ? LIMIT 1", -1, &findStmt, nil) == SQLITE_OK {
+                        self.bindText(findStmt, index: 1, value: normKey)
+                        if sqlite3_step(findStmt) == SQLITE_ROW {
+                            existingId = sqlite3_column_int64(findStmt, 0)
+                        }
+                    }
+                    sqlite3_finalize(findStmt)
+                }
+
+                var targetId: Int64 = 0
+                if let eid = existingId {
+                    let updSQL = """
+                    UPDATE user_products
+                    SET barcode = COALESCE(?, barcode),
+                        name = ?, brand = ?, search_norm = ?,
+                        cal100 = ?, p100 = ?, f100 = ?, c100 = ?,
+                        pack_weight_g = COALESCE(?, pack_weight_g),
+                        piece_weight_g = ?,
+                        disabled_piece = ?,
+                        unit_label = ?,
+                        popularity = MAX(popularity, ?),
+                        source = ?,
+                        updated_at = MAX(updated_at, ?)
+                    WHERE id = ?
+                    """
+                    var stmt: OpaquePointer?
+                    guard sqlite3_prepare_v2(udb, updSQL, -1, &stmt, nil) == SQLITE_OK else {
+                        txFailed = true
+                        break
+                    }
+                    self.bindText(stmt, index: 1, value: barcode)
+                    self.bindText(stmt, index: 2, value: rawName)
+                    self.bindText(stmt, index: 3, value: brand)
+                    self.bindText(stmt, index: 4, value: searchNorm)
+                    sqlite3_bind_double(stmt, 5, cal100)
+                    sqlite3_bind_double(stmt, 6, p100)
+                    sqlite3_bind_double(stmt, 7, f100)
+                    sqlite3_bind_double(stmt, 8, c100)
+                    self.bindOptionalDouble(stmt, index: 9, value: packW)
+                    self.bindOptionalDouble(stmt, index: 10, value: pieceW)
+                    sqlite3_bind_int(stmt, 11, disabledPiece ? 1 : 0)
+                    self.bindText(stmt, index: 12, value: unitLabel)
+                    sqlite3_bind_int(stmt, 13, Int32(popularity))
+                    self.bindText(stmt, index: 14, value: source)
+                    sqlite3_bind_int64(stmt, 15, updatedAt)
+                    sqlite3_bind_int64(stmt, 16, eid)
+                    let rc = sqlite3_step(stmt)
+                    sqlite3_finalize(stmt)
+                    if rc != SQLITE_DONE {
+                        txFailed = true
+                        break
+                    }
+                    targetId = eid
+                } else {
+                    let insSQL = """
+                    INSERT INTO user_products (
+                        norm_key, barcode, name, brand, search_norm,
+                        cal100, p100, f100, c100,
+                        pack_weight_g, piece_weight_g, disabled_piece,
+                        unit_label, popularity, source, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """
+                    var stmt: OpaquePointer?
+                    guard sqlite3_prepare_v2(udb, insSQL, -1, &stmt, nil) == SQLITE_OK else {
+                        txFailed = true
+                        break
+                    }
+                    self.bindText(stmt, index: 1, value: normKey)
+                    self.bindText(stmt, index: 2, value: barcode)
+                    self.bindText(stmt, index: 3, value: rawName)
+                    self.bindText(stmt, index: 4, value: brand)
+                    self.bindText(stmt, index: 5, value: searchNorm)
+                    sqlite3_bind_double(stmt, 6, cal100)
+                    sqlite3_bind_double(stmt, 7, p100)
+                    sqlite3_bind_double(stmt, 8, f100)
+                    sqlite3_bind_double(stmt, 9, c100)
+                    self.bindOptionalDouble(stmt, index: 10, value: packW)
+                    self.bindOptionalDouble(stmt, index: 11, value: pieceW)
+                    sqlite3_bind_int(stmt, 12, disabledPiece ? 1 : 0)
+                    self.bindText(stmt, index: 13, value: unitLabel)
+                    sqlite3_bind_int(stmt, 14, Int32(popularity))
+                    self.bindText(stmt, index: 15, value: source)
+                    sqlite3_bind_int64(stmt, 16, updatedAt)
+                    let rc = sqlite3_step(stmt)
+                    sqlite3_finalize(stmt)
+                    if rc != SQLITE_DONE {
+                        txFailed = true
+                        break
+                    }
+                    targetId = sqlite3_last_insert_rowid(udb)
+                }
+
+                if targetId > 0 {
+                    var delFts: OpaquePointer?
+                    if sqlite3_prepare_v2(udb, "DELETE FROM user_products_fts WHERE rowid = ?", -1, &delFts, nil) == SQLITE_OK {
+                        sqlite3_bind_int64(delFts, 1, targetId)
+                        sqlite3_step(delFts)
+                    }
+                    sqlite3_finalize(delFts)
+
+                    var insFts: OpaquePointer?
+                    if sqlite3_prepare_v2(udb, "INSERT INTO user_products_fts(rowid, search_norm, brand) VALUES (?, ?, ?)", -1, &insFts, nil) == SQLITE_OK {
+                        sqlite3_bind_int64(insFts, 1, targetId)
+                        self.bindText(insFts, index: 2, value: searchNorm)
+                        self.bindText(insFts, index: 3, value: brand)
+                        sqlite3_step(insFts)
+                    }
+                    sqlite3_finalize(insFts)
+                }
+                imported += 1
+            }
+
+            if txFailed {
+                sqlite3_exec(udb, "ROLLBACK", nil, nil, nil)
+                completion(["ok": false, "imported": 0, "totalUserCount": 0])
+                return
+            }
+
+            sqlite3_exec(udb, "COMMIT", nil, nil, nil)
+
+            var totalCount = 0
+            var countStmt: OpaquePointer?
+            if sqlite3_prepare_v2(udb, "SELECT COUNT(*) FROM user_products", -1, &countStmt, nil) == SQLITE_OK {
+                if sqlite3_step(countStmt) == SQLITE_ROW {
+                    totalCount = Int(sqlite3_column_int64(countStmt, 0))
+                }
+            }
+            sqlite3_finalize(countStmt)
+            completion(["ok": true, "imported": imported, "totalUserCount": totalCount])
+        }
+    }
 }
