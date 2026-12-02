@@ -2001,8 +2001,8 @@
 
       <div class="flex items-center justify-between mb-4">
         <div>
-          <h2 class="text-lg font-bold text-white">AI Сканер и Штрихкод</h2>
-          <p class="text-xs text-zinc-400">Авто-обводка штрихкода, чтение состава с банки или фото блюда</p>
+          <h2 id="scannerModalTitle" class="text-lg font-bold text-white">AI Сканер и Штрихкод</h2>
+          <p id="scannerModalSubtitle" class="text-xs text-zinc-400">Авто-обводка штрихкода, чтение состава с банки или фото блюда</p>
         </div>
         <button type="button" onclick="closeScanner()" class="w-8 h-8 rounded-full bg-white/5 flex items-center justify-center text-zinc-400">✕</button>
       </div>
@@ -2112,7 +2112,7 @@
         </button>
       </div>
 
-      <div class="grid grid-cols-2 gap-2.5 mb-2">
+      <div id="scannerLegacyActionsRow" class="grid grid-cols-2 gap-2.5 mb-2">
         <div class="ios-file-trigger py-3 px-4 rounded-2xl accent-btn text-xs flex items-center justify-center gap-2">
           <span>Сделать фото / Файл</span>
           <input id="photoFileInput" type="file" accept="image/*" onchange="handleImageFile(event)" />
@@ -2127,7 +2127,7 @@
         ✕ Остановить живую камеру
       </button>
 
-      <div class="bg-zinc-900/80 border border-white/[0.06] rounded-2xl p-3">
+      <div id="scannerBarcodeManualBox" class="bg-zinc-900/80 border border-white/[0.06] rounded-2xl p-3">
         <label class="block text-[11px] text-zinc-400 mb-1.5 uppercase tracking-wider font-semibold">Цифры штрихкода (заполняются сами или вручную)</label>
         <div class="flex gap-2">
           <input id="barcodeInput" type="number" inputmode="numeric" placeholder="Напр. 4630288090699" class="dark-field mono text-sm flex-1 min-w-0" />
@@ -3780,6 +3780,11 @@
           <h3 class="text-sm font-bold text-white mt-0.5">Свой продукт</h3>
         </div>
         <button type="button" onclick="closeCreateCustomFoodModal()" class="w-8 h-8 rounded-full bg-white/5 flex items-center justify-center text-zinc-400">✕</button>
+      </div>
+
+      <div id="createCustomFoodOcrBadge" class="hidden rounded-2xl bg-emerald-500/10 border border-emerald-400/25 px-3 py-2 mb-3">
+        <div id="createCustomFoodOcrTitle" class="text-[11px] font-bold text-emerald-300 mono">✓ Считано с этикетки (на 100 г)</div>
+        <div id="createCustomFoodOcrSub" class="text-[10px] text-zinc-300 mt-0.5 mono">Введите название и нажмите «Сохранить»</div>
       </div>
 
       <div class="space-y-2.5 bg-zinc-900/80 border border-white/[0.08] rounded-2xl p-3.5 mb-3">
@@ -16760,8 +16765,9 @@
     // НАТИВНЫЙ СКАНЕР ШТРИХКОДОВ (AVCaptureSession iOS)
     // =========================================================================
     window.startNativeBarcodeScan = function() {
-      if (window.webkit?.messageHandlers?.widgetBridge) {
-        window.webkit.messageHandlers.widgetBridge.postMessage({ action: "scanBarcodeNative" });
+      const handler = typeof getNativeFoodDbHandler === "function" ? getNativeFoodDbHandler() : window.webkit?.messageHandlers?.widgetBridge;
+      if (handler) {
+        handler.postMessage({ action: "openNativeScanner", mode: "barcode" });
       } else {
         openScanner("barcode");
       }
@@ -23246,6 +23252,9 @@
     function openCreateCustomFoodModal(sourceModal = "diary") {
       window._createCustomFoodCtx = { sourceModal, mode: "100g" };
 
+      const badgeEl = document.getElementById("createCustomFoodOcrBadge");
+      if (badgeEl) badgeEl.classList.add("hidden");
+
       let prefill = "";
       if (sourceModal === "override") {
         prefill = document.getElementById("overrideSearchInput")?.value || "";
@@ -23317,9 +23326,13 @@
       const f100 = round1(fIn * factor);
       const c100 = round1(cIn * factor);
 
+      const boundBarcode = window._createCustomFoodCtx?.barcode ? String(window._createCustomFoodCtx.barcode).replace(/\D/g, "") : "";
+      const sourceLabel = window._createCustomFoodCtx?.fromOcr ? "Этикетка OCR" : "Свой продукт";
+
       upsertCustomHistory({
         name: fullName,
         brand: brandRaw,
+        barcode: boundBarcode || undefined,
         cal100,
         p100,
         f100,
@@ -23339,6 +23352,7 @@
         nativeFoodDbUpsertUserProduct({
           name: fullName,
           brand: brandRaw,
+          barcode: boundBarcode || "",
           cal100,
           p100,
           f100,
@@ -23347,7 +23361,7 @@
           pieceWeightG: (mode === "portion") ? Math.round(wIn) : null,
           disabledPiece: (mode !== "portion"),
           unitLabel: (mode === "portion") ? "шт" : "уп",
-          source: "Свой продукт"
+          source: sourceLabel
         });
       }
 
@@ -23356,13 +23370,16 @@
       const itemPayload = {
         name: fullName,
         brand: brandRaw,
+        barcode: boundBarcode || undefined,
         cal100,
         p100,
         f100,
         c100,
         weight: portionW,
-        packageNetWeight: portionW,
+        packWeightG: (mode === "portion") ? null : portionW,
+        packageNetWeight: (mode === "portion") ? null : portionW,
         isPiece: (mode === "portion"),
+        disabledPiece: (mode !== "portion"),
         pieceWeight: (mode === "portion") ? portionW : undefined
       };
 
@@ -23394,13 +23411,18 @@
         addFoodEntryFrom100g({
           name: fullName,
           brand: brandRaw,
+          barcode: boundBarcode || undefined,
           cal100,
           p100,
           f100,
           c100,
           weight: portionW,
-          packageNetWeight: portionW,
-          source: "Свой продукт"
+          packWeightG: (mode === "portion") ? null : portionW,
+          packageNetWeight: (mode === "portion") ? null : portionW,
+          isPiece: (mode === "portion"),
+          disabledPiece: (mode !== "portion"),
+          pieceWeight: (mode === "portion") ? portionW : undefined,
+          source: sourceLabel
         });
         const input = document.getElementById("foodInput");
         if (input) input.value = "";
@@ -23501,10 +23523,164 @@
     }
     window.applyScannedProductToPlanModal = applyScannedProductToPlanModal;
 
+    function setWebScannerChromeVisible(visible) {
+      const show = Boolean(visible);
+      const toggleEl = (id, dispClass) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.classList.toggle("hidden", !show);
+        if (dispClass) el.classList.toggle(dispClass, show);
+      };
+      toggleEl("scannerModeNav", "grid");
+      toggleEl("scannerCameraContainer", "flex");
+      toggleEl("scannerLegacyActionsRow", "grid");
+      toggleEl("scannerBarcodeManualBox");
+      if (!show) {
+        document.getElementById("stopCamBtn")?.classList.add("hidden");
+      }
+      const titleEl = document.getElementById("scannerModalTitle");
+      const subEl = document.getElementById("scannerModalSubtitle");
+      if (titleEl && subEl) {
+        if (show) {
+          titleEl.textContent = "Оценка блюда (ИИ)";
+          subEl.textContent = "Сделай фото тарелки или упаковки для распознавания";
+        } else {
+          titleEl.textContent = "Выбор порции";
+          subEl.textContent = "Уточните вес или количество штук перед добавлением";
+        }
+      }
+    }
+    window.setWebScannerChromeVisible = setWebScannerChromeVisible;
+
+    function openWebDishScannerFallback() {
+      window._lastScannerBase64 = null;
+      document.getElementById("scannedResultCard")?.classList.add("hidden");
+      document.getElementById("scannedAlternativesBox")?.classList.add("hidden");
+      pendingScannedProduct = null;
+      window.pendingScannedProduct = null;
+      const confirmBtn = document.querySelector("#scannedResultCard button[onclick='confirmScannedProduct()']");
+      if (confirmBtn) {
+        confirmBtn.textContent = (window._scannerTargetCtx?.modal)
+          ? "Выбрать продукт"
+          : "+ Добавить в Сегодня";
+      }
+      setWebScannerChromeVisible(true);
+      document.getElementById("scannerModal")?.classList.add("open");
+      setScannerLoadingState(false);
+      setScannerMode("dish", true);
+      requestAnimationFrame(() => setScannerMode("dish", true));
+      clearScannerOverlay();
+      if (typeof window.checkModalVisibilityToNative === "function") {
+        window.checkModalVisibilityToNative();
+      }
+    }
+    window.openWebDishScannerFallback = openWebDishScannerFallback;
+
+    function openCreateCustomFoodFromOcr(payload) {
+      const sourceModal = window._scannerTargetCtx?.modal || "diary";
+      window._scannerTargetCtx = null;
+      openCreateCustomFoodModal(sourceModal);
+
+      const cleanBc = payload?.barcode ? String(payload.barcode).replace(/\D/g, "") : "";
+      window._createCustomFoodCtx.barcode = cleanBc || undefined;
+      window._createCustomFoodCtx.kcalEstimated = Boolean(payload?.kcalEstimated);
+      window._createCustomFoodCtx.fromOcr = payload?.type === "ocr_label";
+
+      const badgeEl = document.getElementById("createCustomFoodOcrBadge");
+      const badgeTitleEl = document.getElementById("createCustomFoodOcrTitle");
+      const badgeSubEl = document.getElementById("createCustomFoodOcrSub");
+      if (badgeEl) {
+        badgeEl.classList.remove("hidden");
+        if (payload?.type === "ocr_label") {
+          if (badgeTitleEl) badgeTitleEl.textContent = "✓ Считано с этикетки (на 100 г)";
+          const parts = [];
+          if (payload.kcalEstimated) parts.push("ккал рассчитаны по формуле 4·Б + 9·Ж + 4·У");
+          if (cleanBc) parts.push(`Штрихкод: ${cleanBc}`);
+          if (badgeSubEl) badgeSubEl.textContent = parts.join(" · ") || "Введите название и нажмите «Сохранить»";
+        } else {
+          if (badgeTitleEl) badgeTitleEl.textContent = "Товар не найден в базе";
+          if (badgeSubEl) badgeSubEl.textContent = cleanBc
+            ? `Штрихкод ${cleanBc} будет привязан и сохранён локально`
+            : "Введите название и КБЖУ";
+        }
+      }
+
+      const nameEl = document.getElementById("createCustomFoodNameInput");
+      if (nameEl) {
+        nameEl.value = payload?.suggestedName ? stripEmojis(payload.suggestedName).trim() : "";
+      }
+      if (payload?.type === "ocr_label") {
+        document.getElementById("createCustomFoodCal").value = Number(payload.cal100) || 0;
+        document.getElementById("createCustomFoodP").value = Number(payload.p100) || 0;
+        document.getElementById("createCustomFoodF").value = Number(payload.f100) || 0;
+        document.getElementById("createCustomFoodC").value = Number(payload.c100) || 0;
+        if (Number(payload.packWeightG) > 0) {
+          document.getElementById("createCustomFoodWeightInput").value = Math.round(Number(payload.packWeightG));
+        }
+      }
+      setTimeout(() => {
+        nameEl?.focus();
+      }, 220);
+    }
+    window.openCreateCustomFoodFromOcr = openCreateCustomFoodFromOcr;
+
+    window.onNativeScannerResult = function(payload) {
+      if (!payload || typeof payload !== "object") return;
+      const type = String(payload.type || "");
+
+      if (type === "fallback_ai_plate") {
+        openWebDishScannerFallback();
+        return;
+      }
+
+      if (type === "ocr_label" || type === "manual_barcode") {
+        openCreateCustomFoodFromOcr(payload);
+        return;
+      }
+
+      if (type === "barcode_found" && payload.product) {
+        const mapped = (typeof mapNativeFoodDbItem === "function")
+          ? mapNativeFoodDbItem(payload.product)
+          : payload.product;
+        if (!mapped) return;
+        const cleanBc = payload.barcode ? String(payload.barcode).replace(/\D/g, "") : (mapped.barcode || "");
+        if (cleanBc && !mapped.barcode) mapped.barcode = cleanBc;
+
+        setWebScannerChromeVisible(false);
+        const modal = document.getElementById("scannerModal");
+        const confirmBtn = document.querySelector("#scannedResultCard button[onclick='confirmScannedProduct()']");
+        if (confirmBtn) {
+          confirmBtn.textContent = (window._scannerTargetCtx?.modal)
+            ? "Выбрать продукт"
+            : "+ Добавить в Сегодня";
+        }
+        modal?.classList.add("open");
+        const defW = resolveDefaultPortionWeight(mapped);
+        showScannedCard({
+          ...mapped,
+          weight: mapped.weight || defW || 100,
+          source: mapped.source || (cleanBc ? `Штрихкод ${cleanBc}` : "База РФ")
+        });
+        if (typeof window.checkModalVisibilityToNative === "function") {
+          window.checkModalVisibilityToNative();
+        }
+      }
+    };
+
     function openScanner(mode = "auto", preserveTargetCtx = false) {
       if (!preserveTargetCtx) {
         window._scannerTargetCtx = null;
       }
+      if (typeof hasNativeFoodDbBridge === "function" && hasNativeFoodDbBridge() && mode !== "dish") {
+        const nativeMode = (mode === "label" || mode === "ocr") ? "ocr" : "barcode";
+        const handler = getNativeFoodDbHandler();
+        if (handler) {
+          handler.postMessage({ action: "openNativeScanner", mode: nativeMode });
+          return;
+        }
+      }
+
+      setWebScannerChromeVisible(true);
       window._lastScannerBase64 = null;
       document.getElementById("scannedResultCard")?.classList.add("hidden");
       document.getElementById("scannedAlternativesBox")?.classList.add("hidden");
@@ -23535,6 +23711,7 @@
       window._scannerReqToken = (window._scannerReqToken || 0) + 1;
       stopCamera();
       setScannerLoadingState(false);
+      setWebScannerChromeVisible(true);
       document.getElementById("scannerModal")?.classList.remove("open");
     }
 

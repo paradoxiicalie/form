@@ -19,10 +19,43 @@ final class WebViewModel: ObservableObject {
     
     @Published var currentView: String = "diet"
     @Published var isModalOpen: Bool = false
+    @Published var isNativeScannerPresented: Bool = false
+    @Published var nativeScannerInitialMode: NativeScannerMode = .barcode
+    @Published var nativeScannerPrefillBarcode: String? = nil
     @Published var accentHex: String = {
         let d = UserDefaults(suiteName: "group.com.macro.shared")
         return d?.string(forKey: "barAccentHex") ?? d?.string(forKey: "calHex") ?? "#D62828"
     }()
+
+    func presentNativeScanner(mode: NativeScannerMode = .barcode, prefillBarcode: String? = nil) {
+        let showBlock = {
+            self.nativeScannerInitialMode = mode
+            self.nativeScannerPrefillBarcode = prefillBarcode
+            self.isNativeScannerPresented = true
+        }
+        if Thread.isMainThread {
+            showBlock()
+        } else {
+            DispatchQueue.main.async(execute: showBlock)
+        }
+    }
+
+    func emitNativeScannerResult(_ payload: [String: Any]) {
+        guard let jsonPayload = FormMediaSchemeHandler.jsJSONLiteral(from: payload) else { return }
+        let js = """
+        (function() {
+            if (typeof window.onNativeScannerResult === 'function') {
+                window.onNativeScannerResult(\(jsonPayload));
+            }
+            if (typeof window.checkModalVisibilityToNative === 'function') {
+                window.checkModalVisibilityToNative();
+            }
+        })();
+        """
+        DispatchQueue.main.async { [weak self] in
+            self?.webView?.evaluateJavaScript(js, completionHandler: nil)
+        }
+    }
     
     func navigate(to route: String, animated: Bool = true) {
         let performNavigation = {
@@ -103,27 +136,9 @@ final class WebViewModel: ObservableObject {
                 })();
                 """
             } else {
-                js = """
-                (function() {
-                    try {
-                        if (typeof window.openScanner === 'function') {
-                            window.openScanner('auto');
-                        } else if (typeof openScanner === 'function') {
-                            openScanner('auto');
-                        } else if (typeof window.handleTopRightAction === 'function') {
-                            window.handleTopRightAction();
-                        } else {
-                            return 'MISSING_FN:openScanner';
-                        }
-                        if (typeof window.checkModalVisibilityToNative === 'function') {
-                            window.checkModalVisibilityToNative();
-                        }
-                        return 'OK:diet';
-                    } catch (e) {
-                        return 'JS_ERR:' + (e && e.message ? e.message : String(e));
-                    }
-                })();
-                """
+                wv.evaluateJavaScript("window._scannerTargetCtx = null;", completionHandler: nil)
+                self.presentNativeScanner(mode: .barcode, prefillBarcode: nil)
+                return
             }
             wv.evaluateJavaScript(js) { result, error in
                 if let error = error {
@@ -1127,7 +1142,15 @@ struct WebView: UIViewRepresentable {
                 return
             }
             if action == "scanBarcodeNative" {
-                presentBarcodeScanner(webView: message.webView)
+                WebViewModel.shared.presentNativeScanner(mode: .barcode, prefillBarcode: nil)
+                return
+            }
+            if action == "openNativeScanner" {
+                let rawMode = (dict["mode"] as? String ?? "barcode").lowercased()
+                let scannerMode: NativeScannerMode = (rawMode == "ocr" || rawMode == "label") ? .ocr : .barcode
+                let rawCode = (dict["barcode"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+                let prefill = (rawCode?.isEmpty == false) ? rawCode : nil
+                WebViewModel.shared.presentNativeScanner(mode: scannerMode, prefillBarcode: prefill)
                 return
             }
             if action == "nativeFetchGemini" {
@@ -1469,7 +1492,7 @@ struct WebView: UIViewRepresentable {
             }
         }
 
-        private func emitFoodDbResponse(reqId: String, payload: [String: Any], webView: WKWebView?) {
+        nonisolated private func emitFoodDbResponse(reqId: String, payload: [String: Any], webView: WKWebView?) {
             guard !reqId.isEmpty,
                   let jsonPayload = FormMediaSchemeHandler.jsJSONLiteral(from: payload) else { return }
             let reqIdLit = FormMediaSchemeHandler.jsStringLiteral(reqId)
@@ -1878,6 +1901,15 @@ struct ContentView: View {
                 WebViewModel.shared.navigate(to: "split")
             } else if str.contains("diet") {
                 WebViewModel.shared.navigate(to: "diet")
+            }
+        }
+        .fullScreenCover(isPresented: $viewModel.isNativeScannerPresented) {
+            NativeFoodScannerView(
+                initialMode: viewModel.nativeScannerInitialMode,
+                initialBarcode: viewModel.nativeScannerPrefillBarcode,
+                accentHex: viewModel.accentHex
+            ) { payload in
+                viewModel.emitNativeScannerResult(payload)
             }
         }
     }
