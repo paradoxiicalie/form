@@ -24,13 +24,19 @@ nonisolated final class FoodDatabaseManager: @unchecked Sendable {
     private static let brandAliases: [(String, String)] = [
         ("барни", "barni медвежонок"),
         ("barni", "барни медвежонок"),
-        ("korner", "корнер хлебцы др корнер"),
+        ("barilla", "барилла барила макароны паста"),
+        ("барилла", "barilla барила"),
+        ("барила", "barilla барилла"),
+        ("bonduelle", "бондюэль бондюель"),
+        ("бондюэль", "bonduelle бондюель"),
+        ("бондюель", "bonduelle бондюэль"),
+        ("korner", "корнер хлебцы доктор корнер"),
         ("корнер", "korner dr korner"),
-        ("bombbar", "бомббар"),
-        ("бомббар", "bombbar"),
+        ("bombbar", "бомббар бомбар"),
+        ("бомббар", "bombbar бомбар"),
         ("chikalab", "чикалаб"),
         ("чикалаб", "chikalab"),
-        ("snaq", "снак фабрик"),
+        ("snaq", "снак фабрик snaqer"),
         ("exponenta", "экспонента"),
         ("экспонента", "exponenta"),
         ("epica", "эпика"),
@@ -39,10 +45,84 @@ nonisolated final class FoodDatabaseManager: @unchecked Sendable {
         ("теос", "teos"),
         ("пестравск", "pestravsky"),
         ("яшкино", "yashkino"),
+        ("yashkino", "яшкино"),
         ("макфа", "makfa"),
+        ("makfa", "макфа"),
+        ("увелка", "uvelka"),
+        ("uvelka", "увелка"),
+        ("мистраль", "mistral"),
+        ("mistral", "мистраль"),
         ("вкусвилл", "vkusvill"),
+        ("vkusvill", "вкусвилл"),
+        ("самокат", "samokat"),
+        ("samokat", "самокат"),
+        ("мираторг", "miratorg"),
+        ("miratorg", "мираторг"),
+        ("индилайт", "indilight"),
+        ("indilight", "индилайт"),
+        ("ростагрокомплекс", "александров"),
+        ("александров", "ростагрокомплекс"),
         ("snickers", "сникерс"),
-        ("сникерс", "snickers")
+        ("сникерс", "snickers"),
+        ("twix", "твикс"),
+        ("твикс", "twix"),
+        ("mars", "марс"),
+        ("марс", "mars"),
+        ("bounty", "баунти"),
+        ("баунти", "bounty"),
+        ("kitkat", "киткат"),
+        ("киткат", "kitkat"),
+        ("oreo", "орео"),
+        ("орео", "oreo"),
+        ("milka", "милка"),
+        ("милка", "milka"),
+        ("kinder", "киндер"),
+        ("киндер", "kinder"),
+        ("nutella", "нутелла нутела"),
+        ("нутелла", "nutella"),
+        ("нутела", "nutella нутелла"),
+        ("ritter", "риттер"),
+        ("риттер", "ritter"),
+        ("hochland", "хохланд"),
+        ("хохланд", "hochland"),
+        ("almette", "альметте алметте"),
+        ("альметте", "almette"),
+        ("president", "президент"),
+        ("президент", "president"),
+        ("alpro", "алпро альпро"),
+        ("алпро", "alpro"),
+        ("nemoloko", "немолоко"),
+        ("немолоко", "nemoloko"),
+        ("ehrmann", "эрманн эрман"),
+        ("эрман", "ehrmann"),
+        ("lays", "лейс лэйс"),
+        ("лейс", "lays"),
+        ("pringles", "принглс"),
+        ("принглс", "pringles"),
+        ("heinz", "хайнц"),
+        ("хайнц", "heinz"),
+        ("jacobs", "якобс"),
+        ("якобс", "jacobs"),
+        ("rostic", "ростикс кфс kfc"),
+        ("ростикс", "rostics kfc"),
+        ("кфс", "rostics ростикс kfc"),
+        ("kfc", "rostics ростикс кфс"),
+        ("додо", "dodo"),
+        ("dodo", "додо"),
+        ("бургер кинг", "burger king"),
+        ("burger king", "бургер кинг")
+    ]
+
+    private static let ruStopWords: Set<String> = [
+        "с", "со", "в", "во", "и", "а", "на", "по", "из", "изо",
+        "под", "над", "за", "ко", "к", "от", "до", "для", "о", "об", "при", "у"
+    ]
+
+    private static let ruSuffixes: [String] = [
+        "ыми", "ими", "ого", "его", "ому", "ему", "ами", "ями",
+        "ых", "их", "ую", "юю", "ая", "яя", "ое", "ее", "ые", "ие",
+        "ым", "им", "ом", "ем", "ах", "ях", "ам", "ям", "ов", "ев",
+        "ей", "ий", "ый", "ой", "а", "я", "у", "ю", "е", "о", "ы", "и", "ь"
     ]
 
     private init() {}
@@ -152,16 +232,177 @@ nonisolated final class FoodDatabaseManager: @unchecked Sendable {
         return String(String.UnicodeScalarView(scalars)).trimmingCharacters(in: .whitespaces)
     }
 
+    private func collapseDoubles(_ text: String) -> String {
+        guard text.count >= 3 else { return text }
+        var out: [Character] = []
+        out.reserveCapacity(text.count)
+        var prev: Character?
+        for ch in text {
+            if ch != prev {
+                out.append(ch)
+                prev = ch
+            }
+        }
+        return String(out)
+    }
+
+    private func translitLatToRu(_ text: String) -> String {
+        var s = text.lowercased()
+        let digraphs: [(String, String)] = [
+            ("shch", "щ"), ("sch", "ш"), ("ch", "ч"), ("sh", "ш"), ("zh", "ж"),
+            ("kh", "х"), ("ts", "ц"), ("ya", "я"), ("yu", "ю"), ("yo", "е"),
+            ("ph", "ф"), ("th", "т"), ("ck", "к"), ("qu", "кв")
+        ]
+        for (src, dst) in digraphs {
+            s = s.replacingOccurrences(of: src, with: dst)
+        }
+        let map: [Character: String] = [
+            "a": "а", "b": "б", "c": "к", "d": "д", "e": "е", "f": "ф", "g": "г",
+            "h": "х", "i": "и", "j": "дж", "k": "к", "l": "л", "m": "м", "n": "н",
+            "o": "о", "p": "п", "q": "к", "r": "р", "s": "с", "t": "т", "u": "у",
+            "v": "в", "w": "в", "x": "кс", "y": "и", "z": "з"
+        ]
+        var res = ""
+        res.reserveCapacity(s.count)
+        for ch in s {
+            res += map[ch] ?? String(ch)
+        }
+        return res
+    }
+
+    private func translitRuToLat(_ text: String) -> String {
+        let map: [Character: String] = [
+            "а": "a", "б": "b", "в": "v", "г": "g", "д": "d", "е": "e", "ж": "zh",
+            "з": "z", "и": "i", "й": "y", "к": "k", "л": "l", "м": "m", "н": "n",
+            "о": "o", "п": "p", "р": "r", "с": "s", "т": "t", "у": "u", "ф": "f",
+            "х": "kh", "ц": "ts", "ч": "ch", "ш": "sh", "щ": "shch", "ъ": "",
+            "ы": "y", "ь": "", "э": "e", "ю": "yu", "я": "ya"
+        ]
+        var res = ""
+        res.reserveCapacity(text.count)
+        for ch in text.lowercased() {
+            res += map[ch] ?? String(ch)
+        }
+        return res
+    }
+
+    private func stemRussianToken(_ word: String) -> String {
+        guard word.count > 4 else { return word }
+        for suf in Self.ruSuffixes {
+            if word.hasSuffix(suf) {
+                let cut = String(word.dropLast(suf.count))
+                if cut.count >= 4 {
+                    return collapseDoubles(cut)
+                }
+            }
+        }
+        return collapseDoubles(word)
+    }
+
+    private func culinaryRootPrefix(_ token: String) -> String? {
+        if token.hasPrefix("греч") { return "греч" }
+        if token.hasPrefix("молок") || token.hasPrefix("молоч") { return "молок" }
+        if token.hasPrefix("куриц") || token.hasPrefix("курин") || token == "кура" { return "кур" }
+        if token.hasPrefix("картош") || token.hasPrefix("картоф") { return "карто" }
+        if token.hasPrefix("творог") || token.hasPrefix("творож") { return "творо" }
+        if token.hasPrefix("говяд") || token.hasPrefix("говяж") { return "говя" }
+        if token.hasPrefix("свин") { return "свин" }
+        if token.hasPrefix("индейк") || token.hasPrefix("индюш") { return "инде" }
+        if token.hasPrefix("овсян") { return "овсян" }
+        if token.hasPrefix("сметан") { return "сметан" }
+        if token.hasPrefix("макарон") { return "макарон" }
+        if token.hasPrefix("яйц") || token.hasPrefix("яиц") || token.hasPrefix("яич") { return "яйц" }
+        if token.hasPrefix("сырник") { return "сырник" }
+        if token.hasPrefix("котлет") { return "котлет" }
+        return nil
+    }
+
+    private func expandTokenVariants(_ rawToken: String) -> [String] {
+        var set: [String] = []
+        func add(_ s: String) {
+            let clean = normalizeText(s)
+            guard clean.count >= 2 else { return }
+            for part in clean.split(separator: " ").map(String.init) where part.count >= 2 {
+                if !set.contains(part) { set.append(part) }
+            }
+        }
+
+        add(rawToken)
+        let col = collapseDoubles(rawToken)
+        if col.count >= 3 { add(col) }
+
+        let stemmed = stemRussianToken(rawToken)
+        if stemmed.count >= 4 { add(stemmed) }
+
+        if let root = culinaryRootPrefix(rawToken), root.count >= 3 {
+            add(root)
+        }
+        if rawToken.hasPrefix("яич") || rawToken.hasPrefix("яйц") || rawToken.hasPrefix("яиц") {
+            add("яич")
+            add("яйц")
+        }
+
+        let hasLat = rawToken.unicodeScalars.contains { $0.value >= 0x61 && $0.value <= 0x7A }
+        let hasCyr = rawToken.unicodeScalars.contains { $0.value >= 0x0430 && $0.value <= 0x044F }
+        if hasLat {
+            let ru = translitLatToRu(rawToken)
+            if ru.count >= 3 {
+                add(ru)
+                add(collapseDoubles(ru))
+            }
+        } else if hasCyr {
+            let lat = translitRuToLat(rawToken)
+            if lat.count >= 3 {
+                add(lat)
+                add(collapseDoubles(lat))
+            }
+        }
+
+        for (needle, alias) in Self.brandAliases {
+            if rawToken == needle || (rawToken.count >= 4 && needle.hasPrefix(rawToken)) {
+                if let firstAliasWord = alias.split(separator: " ").first {
+                    add(String(firstAliasWord))
+                }
+            }
+        }
+        return Array(set.prefix(6))
+    }
+
     private func enrichSearchNorm(name: String, brand: String) -> String {
-        var base = normalizeText("\(brand) \(name)")
+        let base = normalizeText("\(brand) \(name)")
         var extras: [String] = []
         for (needle, alias) in Self.brandAliases {
             if base.contains(needle) {
                 extras.append(alias)
             }
         }
+        for tok in base.split(separator: " ").map(String.init) where tok.count >= 3 {
+            let col = collapseDoubles(tok)
+            if col != tok && col.count >= 3 { extras.append(col) }
+            let hasLat = tok.unicodeScalars.contains { $0.value >= 0x61 && $0.value <= 0x7A }
+            let hasCyr = tok.unicodeScalars.contains { $0.value >= 0x0430 && $0.value <= 0x044F }
+            if hasLat {
+                let ru = translitLatToRu(tok)
+                if ru.count >= 3 {
+                    extras.append(ru)
+                    extras.append(collapseDoubles(ru))
+                }
+            } else if hasCyr && !brand.isEmpty && normalizeText(brand).contains(tok) {
+                let lat = translitRuToLat(tok)
+                if lat.count >= 3 {
+                    extras.append(lat)
+                }
+            }
+        }
         if !extras.isEmpty {
-            base = normalizeText(base + " " + extras.joined(separator: " "))
+            let allWords = (base + " " + normalizeText(extras.joined(separator: " "))).split(separator: " ").map(String.init)
+            var seen = Set<String>()
+            var unique: [String] = []
+            for w in allWords where !w.isEmpty && !seen.contains(w) {
+                seen.insert(w)
+                unique.append(w)
+            }
+            return unique.joined(separator: " ")
         }
         return base
     }
@@ -230,11 +471,28 @@ nonisolated final class FoodDatabaseManager: @unchecked Sendable {
             self.ensureDatabasesOpen()
 
             let normQuery = self.normalizeText(trimmed)
-            let tokens = normQuery.split(separator: " ").map(String.init).filter { !$0.isEmpty }
-            if tokens.isEmpty {
+            let rawTokens = normQuery.split(separator: " ").map(String.init).filter { !$0.isEmpty }
+            if rawTokens.isEmpty {
                 completion([], 0.0)
                 return
             }
+            let filteredTokens = rawTokens.filter { !Self.ruStopWords.contains($0) }
+            let tokens = filteredTokens.isEmpty ? rawTokens : filteredTokens
+            let tokenVariantGroups: [[String]] = tokens.map { self.expandTokenVariants($0) }
+
+            let queryBrandCandidates: [String] = {
+                var arr: [String] = [normQuery, self.collapseDoubles(normQuery)]
+                let ruQ = self.normalizeText(self.translitLatToRu(normQuery))
+                let latQ = self.normalizeText(self.translitRuToLat(normQuery))
+                if !ruQ.isEmpty { arr.append(ruQ); arr.append(self.collapseDoubles(ruQ)) }
+                if !latQ.isEmpty { arr.append(latQ); arr.append(self.collapseDoubles(latQ)) }
+                for (needle, alias) in Self.brandAliases where normQuery == needle || (normQuery.count >= 4 && needle.hasPrefix(normQuery)) {
+                    if let first = alias.split(separator: " ").first {
+                        arr.append(String(first))
+                    }
+                }
+                return Array(Set(arr.filter { $0.count >= 3 }))
+            }()
 
             let digitsOnly = trimmed.filter { $0.isNumber }
             let isBarcodeLike = digitsOnly.count >= 6 && digitsOnly.count <= 14 && digitsOnly.count == trimmed.replacingOccurrences(of: " ", with: "").count
@@ -250,18 +508,46 @@ nonisolated final class FoodDatabaseManager: @unchecked Sendable {
 
             func rankScore(name: String, brand: String, popularity: Int, bm25Score: Double, isUserDb: Bool, source: String) -> Double {
                 let normName = self.normalizeText(name)
+                let normBrand = self.normalizeText(brand)
+                let normBrandCollapsed = self.collapseDoubles(normBrand)
                 let normFull = self.normalizeText("\(brand) \(name)")
                 var score = Double(popularity)
                 if isUserDb { score += 100_000.0 }
-                if source == "База РФ" || source == "Бренд РФ" || source == "Локальная база" { score += 3_000.0 }
+                if source == "База РФ" || source == "Бренд РФ" || source == "Кулинария РФ" || source == "Сеть РФ" || source == "Локальная база" {
+                    score += 3_000.0
+                }
                 if normName == normQuery || normFull == normQuery { score += 20_000.0 }
                 else if normName.hasPrefix(normQuery) || normFull.hasPrefix(normQuery) { score += 8_000.0 }
-                if tokens.count == 1, let firstWord = normName.split(separator: " ").first, String(firstWord) == tokens[0] {
-                    score += 5_500.0
+
+                // Brand-search boost ("барилла" / "barilla" / "бондюэль" / "пестравский")
+                if !normBrand.isEmpty && tokens.count <= 2 {
+                    let isExactBrand = queryBrandCandidates.contains { cand in
+                        normBrand == cand || normBrandCollapsed == cand || normBrand.hasPrefix(cand)
+                    }
+                    if isExactBrand {
+                        score += 22_000.0
+                    }
                 }
-                if tokens.allSatisfy({ normFull.contains($0) }) {
-                    score += 2_000.0
+
+                if tokens.count == 1, let firstWord = normName.split(separator: " ").first {
+                    let fw = String(firstWord)
+                    if fw == tokens[0] || tokenVariantGroups[0].contains(where: { $0.count >= 4 && fw.hasPrefix($0) }) {
+                        score += 5_500.0
+                    }
                 }
+
+                let allGroupsMatchName = tokenVariantGroups.allSatisfy { grp in
+                    grp.contains { v in normName.contains(v) }
+                }
+                let allGroupsMatchFull = tokenVariantGroups.allSatisfy { grp in
+                    grp.contains { v in normFull.contains(v) }
+                }
+                if allGroupsMatchName {
+                    score += 6_000.0
+                } else if allGroupsMatchFull {
+                    score += 3_000.0
+                }
+
                 score -= bm25Score * 120.0
                 return score
             }
@@ -430,15 +716,29 @@ nonisolated final class FoodDatabaseManager: @unchecked Sendable {
 
             if isBarcodeLike {
                 queryUserDb(ftsQuery: nil, likePattern: nil, barcodeDigits: digitsOnly, fetchLimit: clampedLimit)
-                queryCatalogDb(ftsQuery: nil, likePattern: nil, barcodeDigits: digitsOnly, fetchLimit: clampedLimit)
+                queryCatalogDb(ftsQuery: nil, likePattern: nil, barcodeDigits: nil, fetchLimit: clampedLimit)
             } else {
-                let ftsExpr = tokens.map { "\"\($0)\"*" }.joined(separator: " AND ")
-                queryUserDb(ftsQuery: ftsExpr, likePattern: nil, barcodeDigits: nil, fetchLimit: 40)
-                queryCatalogDb(ftsQuery: ftsExpr, likePattern: nil, barcodeDigits: nil, fetchLimit: 80)
+                let ftsClauses: [String] = tokenVariantGroups.compactMap { grp in
+                    let cleanTerms = grp.filter { !$0.isEmpty }
+                    guard !cleanTerms.isEmpty else { return nil }
+                    if cleanTerms.count == 1 {
+                        return "\"\(cleanTerms[0])\"*"
+                    }
+                    return "(" + cleanTerms.map { "\"\($0)\"*" }.joined(separator: " OR ") + ")"
+                }
+                let ftsExpr = ftsClauses.joined(separator: " AND ")
+                if !ftsExpr.isEmpty {
+                    queryUserDb(ftsQuery: ftsExpr, likePattern: nil, barcodeDigits: nil, fetchLimit: 40)
+                    queryCatalogDb(ftsQuery: ftsExpr, likePattern: nil, barcodeDigits: nil, fetchLimit: 100)
+                }
 
                 // Fallback to LIKE for short / typo queries or 1-char prefixes
                 if candidates.count < clampedLimit {
-                    let likeExpr = "%" + tokens.joined(separator: "%") + "%"
+                    let stemTokens = tokens.map { tok -> String in
+                        let st = self.stemRussianToken(tok)
+                        return st.count >= 4 ? st : tok
+                    }
+                    let likeExpr = "%" + stemTokens.joined(separator: "%") + "%"
                     queryUserDb(ftsQuery: nil, likePattern: likeExpr, barcodeDigits: nil, fetchLimit: 25)
                     queryCatalogDb(ftsQuery: nil, likePattern: likeExpr, barcodeDigits: nil, fetchLimit: 40)
                 }

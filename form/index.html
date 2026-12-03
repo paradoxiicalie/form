@@ -4191,6 +4191,7 @@
     const RU_FOOD_SYNONYM_GROUPS = [
       ["картошка", "картофель", "картофельный", "картофельное", "картофельная", "картофельные"],
       ["курица", "куриный", "куриная", "куриное", "куриные", "кура", "курочка", "цыпленок"],
+      ["молоко", "молочный", "молочная", "молочное"],
       ["гречка", "греча", "гречневая", "гречневый", "гречневые"],
       ["яйцо", "яйца", "яичный", "яичная", "яичное"],
       ["творог", "творожный", "творожная", "творожное", "творожок"],
@@ -4220,7 +4221,26 @@
       ["чикалаб", "chikalab"],
       ["снак", "snaq", "snaqer"],
       ["ермолино"],
-      ["вкусвилл", "вв"]
+      ["вкусвилл", "вв", "vkusvill"],
+      ["барилла", "барила", "barilla"],
+      ["бондюэль", "бондюель", "bonduelle"],
+      ["хохланд", "hochland"],
+      ["альметте", "алметте", "almette"],
+      ["макфа", "makfa"],
+      ["увелка", "uvelka"],
+      ["мистраль", "mistral"],
+      ["самокат", "samokat"],
+      ["мираторг", "miratorg"],
+      ["индилайт", "indilight"],
+      ["нутелла", "нутела", "nutella"],
+      ["сникерс", "snickers"],
+      ["милка", "milka"],
+      ["орео", "oreo"],
+      ["принглс", "pringles"],
+      ["лейс", "лэйс", "lays"],
+      ["додо", "dodo"],
+      ["алпро", "альпро", "alpro"],
+      ["немолоко", "nemoloko"]
     ];
     const RU_FOOD_SYNONYM_MAP = (() => {
       const m = new Map();
@@ -23462,17 +23482,159 @@
       // Debounced 95ms native SQLite FTS5 query (offline, <15ms, без сетевых запросов)
       if (typeof hasNativeFoodDbBridge === "function" && hasNativeFoodDbBridge()) {
         window._liveSuggestDebounceTimer = setTimeout(async () => {
-          const nativeRes = await nativeFoodDbSearch(query, 25).catch(() => []);
+          const [nativeRes, combo] = await Promise.all([
+            nativeFoodDbSearch(query, 25).catch(() => []),
+            resolveCompoundFoodCombo(val).catch(() => null)
+          ]);
           if (reqToken !== window._liveSuggestReqSeq) return;
           const curVal = document.getElementById("foodInput")?.value || "";
           if (parseQueryAndWeight(curVal).query !== query) return;
           const merged = mergeDiarySuggestResults(query, localMatches, nativeRes);
-          if (merged.length > 0 || localMatches.length > 0) {
+          if (merged.length > 0 || localMatches.length > 0 || combo) {
             renderListNow(merged);
+            if (combo) {
+              window._pendingCompoundCombo = combo;
+              list.insertAdjacentHTML("afterbegin", renderCompoundComboBannerHTML(combo));
+            }
           }
         }, 95);
+      } else {
+        resolveCompoundFoodCombo(val).then(combo => {
+          if (!combo || reqToken !== window._liveSuggestReqSeq) return;
+          window._pendingCompoundCombo = combo;
+          box.classList.remove("hidden");
+          list.insertAdjacentHTML("afterbegin", renderCompoundComboBannerHTML(combo));
+        }).catch(() => {});
       }
     }
+
+    function inferComboIngredientWeight(item, parsedPart, isSecondAddon) {
+      if (parsedPart.explicitWeight > 0) return Math.round(parsedPart.explicitWeight);
+      if (parsedPart.pieceCount > 0) {
+        const pw = Number(item.pieceWeight || item.pieceWeightG || item.standardUnitWeight || 55);
+        return Math.max(1, Math.round(parsedPart.pieceCount * pw));
+      }
+      const nm = normalizeSearchText(item.name || "");
+      if (isSecondAddon) {
+        if (/масл/.test(nm)) return 10;
+        if (/мед\b|варень|сгущен|джем|сироп|сахар/.test(nm)) return 20;
+        if (/сметан|майонез|соус|кетчуп|сливк/.test(nm)) return 30;
+        if (/сыр\b/.test(nm)) return 30;
+        if (/молок|кефир|ряженк/.test(nm)) return 120;
+      } else {
+        if (/кофе|эспрессо|американо|чай/.test(nm)) return 200;
+        if (/греч|рис\b|овсян|макарон|спагетти|пюре|булгур|каш/.test(nm)) return 150;
+        if (/творог/.test(nm)) return 180;
+      }
+      if (item.isPiece && Number(item.pieceWeight || item.pieceWeightG) > 0) {
+        return Math.round(Number(item.pieceWeight || item.pieceWeightG));
+      }
+      const def = (typeof resolveDefaultPortionWeight === "function") ? resolveDefaultPortionWeight(item) : 100;
+      return (def > 350 && isSecondAddon) ? 100 : def;
+    }
+
+    async function resolveCompoundFoodCombo(rawInput) {
+      const cleaned = stripEmojis(String(rawInput || "")).trim();
+      if (cleaned.length < 6) return null;
+      const lower = cleaned.toLowerCase().replace(/ё/g, "е");
+      // Не разбиваем устойчивые названия брендов ("вкусно и точка", "ветчина и сыр")
+      if (/вкусно\s+и\s+точка|рога\s+и\s+копыта|миф\s+и/.test(lower)) return null;
+
+      const splitMatch = cleaned.match(/^(.{2,40}?)\s+(?:с|со|и|\+)\s+(.{2,40})$/i);
+      if (!splitMatch) return null;
+
+      const leftParsed = parseQueryAndWeight(splitMatch[1]);
+      const rightParsed = parseQueryAndWeight(splitMatch[2]);
+      if (!leftParsed.query || !rightParsed.query || leftParsed.query.length < 2 || rightParsed.query.length < 2) return null;
+      if (leftParsed.query === rightParsed.query) return null;
+
+      const pickBestSingle = async (q, preferCooked) => {
+        const loc = searchCombinedDatabase(q, 6);
+        const nat = (typeof nativeFoodDbSearch === "function" && hasNativeFoodDbBridge())
+          ? await nativeFoodDbSearch(q, 8).catch(() => [])
+          : [];
+        const all = mergeDiarySuggestResults(q, loc, nat);
+        if (all.length === 0) return null;
+        if (preferCooked) {
+          const cooked = all.find(it => /отварн|готов|на воде/.test(normalizeSearchText(it.name)) && !/\bс\s+молок|\bна\s+молок/.test(normalizeSearchText(it.name)));
+          if (cooked) return cooked;
+        }
+        const pure = all.find(it => !/\bс\s+|\bсо\s+/.test(normalizeSearchText(it.name)));
+        return pure || all[0];
+      };
+
+      const [leftItem, rightItem] = await Promise.all([
+        pickBestSingle(leftParsed.query, true),
+        pickBestSingle(rightParsed.query, false)
+      ]);
+      if (!leftItem || !rightItem) return null;
+      if (normalizeSearchText(leftItem.name) === normalizeSearchText(rightItem.name)) return null;
+
+      const w1 = inferComboIngredientWeight(leftItem, leftParsed, false);
+      const w2 = inferComboIngredientWeight(rightItem, rightParsed, true);
+      const cal1 = Math.round((Number(leftItem.cal ?? leftItem.cal100 ?? 0) * w1) / 100);
+      const cal2 = Math.round((Number(rightItem.cal ?? rightItem.cal100 ?? 0) * w2) / 100);
+
+      return {
+        left: { item: leftItem, weight: w1, cal: cal1 },
+        right: { item: rightItem, weight: w2, cal: cal2 },
+        totalCal: cal1 + cal2
+      };
+    }
+    window.resolveCompoundFoodCombo = resolveCompoundFoodCombo;
+
+    function renderCompoundComboBannerHTML(combo) {
+      if (!combo || !combo.left || !combo.right) return "";
+      const n1 = escapeHtml(combo.left.item.name);
+      const n2 = escapeHtml(combo.right.item.name);
+      return `
+        <button type="button" onclick="commitPendingCompoundCombo()" class="w-full px-3.5 py-2.5 border-b border-white/[0.08] bg-white/[0.04] hover:bg-white/[0.08] active:bg-white/[0.12] text-left flex items-center justify-between gap-2 transition">
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-1.5">
+              <span class="text-[9.5px] mono font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 shrink-0">2 продукта отдельно</span>
+            </div>
+            <div class="text-xs font-medium text-white mt-1 leading-snug break-words">${n1} <span class="mono text-zinc-400">(${combo.left.weight}г)</span> + ${n2} <span class="mono text-zinc-400">(${combo.right.weight}г)</span></div>
+          </div>
+          <div class="text-right shrink-0">
+            <span class="text-sm font-bold mono" style="color:var(--accent-cal)">+${combo.totalCal}</span>
+            <span class="text-[9.5px] text-zinc-500 block mono leading-none">ккал</span>
+          </div>
+        </button>
+      `;
+    }
+
+    window.commitPendingCompoundCombo = function() {
+      const combo = window._pendingCompoundCombo;
+      if (!combo || !combo.left || !combo.right) return;
+      [combo.left, combo.right].forEach(({ item, weight }) => {
+        const packW = Number(item.packWeightG || item.packageNetWeight) || undefined;
+        const singlePieceW = item.isPiece ? Number(item.pieceWeight || item.pieceWeightG || item.standardUnitWeight || 0) : null;
+        addFoodEntryFrom100g({
+          name: item.name,
+          brand: getFoodBrand(item),
+          barcode: item.barcode || undefined,
+          cal100: Number(item.cal ?? item.cal100 ?? 0),
+          p100: Number(item.p ?? item.p100 ?? 0),
+          f100: Number(item.f ?? item.f100 ?? 0),
+          c100: Number(item.c ?? item.c100 ?? 0),
+          weight,
+          source: item.source || "База РФ",
+          standardUnitWeight: item.disabledPiece ? null : (singlePieceW || undefined),
+          pieceWeight: (item.isPiece && singlePieceW > 0) ? singlePieceW : undefined,
+          pieceWeightG: (item.isPiece && singlePieceW > 0) ? singlePieceW : undefined,
+          isPiece: Boolean(item.isPiece && !item.disabledPiece),
+          disabledPiece: Boolean(item.disabledPiece),
+          packWeightG: packW,
+          packageNetWeight: packW
+        });
+      });
+      window._pendingCompoundCombo = null;
+      const input = document.getElementById("foodInput");
+      if (input) input.value = "";
+      handleInputSuggest("");
+      if (input) input.blur();
+      showToast(`Добавлено раздельно: ${combo.left.item.name} + ${combo.right.item.name}`);
+    };
 
     window.searchOpenFoodFactsAndShow = async function(query) {
       const cleanQ = parseQueryAndWeight(query || "").query || String(query || "").trim();
@@ -23797,15 +23959,16 @@
 
       // 1. Детерминированный 100% оффлайн-поиск: customHistory + JS + SQLite FTS5 (<15мс, БЕЗ вызова ИИ)
       const localMatches = searchCombinedDatabase(searchQ, 20);
-      const nativeMatches = (typeof nativeFoodDbSearch === "function")
-        ? await nativeFoodDbSearch(searchQ, 25).catch(() => [])
-        : [];
+      const [nativeMatches, combo] = await Promise.all([
+        (typeof nativeFoodDbSearch === "function") ? nativeFoodDbSearch(searchQ, 25).catch(() => []) : Promise.resolve([]),
+        (typeof resolveCompoundFoodCombo === "function") ? resolveCompoundFoodCombo(raw).catch(() => null) : Promise.resolve(null)
+      ]);
       const offlineCombined = mergeDiarySuggestResults(searchQ, localMatches, nativeMatches);
 
       if (offlineCombined.length > 0) {
         window._currentMatches = offlineCombined;
 
-        if (isUnambiguousFoodMatch(offlineCombined, searchQ)) {
+        if (!combo && isUnambiguousFoodMatch(offlineCombined, searchQ)) {
           const top = offlineCombined[0];
           if (explicitWeight || pieceCount) {
             const singleW = Number(top.pieceWeight || top.pieceWeightG || (top.standardUnitWeight !== null ? top.standardUnitWeight : 0) || top.packWeightG || top.packageNetWeight || top.unitWeight || top.defaultWeight || 100);
@@ -23825,7 +23988,22 @@
 
         box.classList.remove("hidden");
         renderLiveSuggestList(list, offlineCombined, explicitWeight, pieceCount, true);
+        if (combo) {
+          window._pendingCompoundCombo = combo;
+          list.insertAdjacentHTML("afterbegin", renderCompoundComboBannerHTML(combo));
+        }
         list.insertAdjacentHTML("beforeend", renderSuggestNotFoundFooterHTML(searchQ, "diary"));
+        return;
+      }
+
+      // 2. Если цельного блюда нет, но распознана пара отдельных продуктов (например «гречка с тунцом»)
+      if (combo) {
+        window._pendingCompoundCombo = combo;
+        box.classList.remove("hidden");
+        list.innerHTML = `
+          ${renderCompoundComboBannerHTML(combo)}
+          ${renderSuggestNotFoundFooterHTML(searchQ, "diary")}
+        `;
         return;
       }
 

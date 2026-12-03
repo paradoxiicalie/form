@@ -24,35 +24,55 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
+from curated_ru_dishes_and_brands import CURATED_DISHES_AND_BRANDS
+
 SEARCHALICIOUS_URL = "https://search.openfoodfacts.org/search"
-DEFAULT_CACHE_PATH = "/tmp/off_ru_candidates_v3.jsonl"
-SEARCH_FIELDS = "code,product_name,product_name_ru,brands,nutriments,quantity,product_quantity,serving_size,serving_quantity,unique_scans_n,completeness,countries_tags"
+DEFAULT_CACHE_PATH = "/tmp/off_ru_candidates_v3_4.jsonl"
+SEARCH_FIELDS = "code,product_name,product_name_ru,generic_name,generic_name_ru,brands,nutriments,quantity,product_quantity,serving_size,serving_quantity,unique_scans_n,completeness,countries_tags"
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 INDEX_HTML_PATH = ROOT_DIR / "index.html"
 OUTPUT_DB_PATH = ROOT_DIR / "form" / "ru_food_v3.sqlite"
 
-MAX_DB_PRODUCTS = 48000
+MAX_DB_PRODUCTS = 45000
 
 CYRILLIC_RE = re.compile(r"[а-яА-ЯёЁ]")
+LATIN_RE = re.compile(r"[a-zA-Z]")
 NON_ALNUM_RE = re.compile(r"[^0-9a-zа-я]+")
 MULTI_SPACE_RE = re.compile(r"\s+")
+DOUBLE_CHAR_RE = re.compile(r"([a-zа-я])\1+")
 
 RU_BRAND_KEYWORDS = (
     "barni", "барни", "dr. korner", "dr korner", "корнер", "bombbar", "бомббар",
     "snaq fabriq", "chikalab", "чикалаб", "exponenta", "экспонента", "epica", "эпика",
-    "teos", "теос", "makfa", "макфа", "barilla", "bonduelle", "hochland", "almette",
-    "president", "danissimo", "actibio", "актибио", "пестрав", "простоквашино",
-    "савушкин", "вкусвилл", "vkusvill", "самокат", "яшкино", "мираторг", "петелинка",
-    "индилайт", "домик в деревне", "чудо", "фрутоняня", "агуша", "добрый", "черкизово",
-    "velkom", "велком", "останкино", "вязанка", "папа может", "sloboda", "слобода",
-    "calve", "heinz", "nescafe", "jacobs", "milka", "alpen gold", "snickers", "mars",
-    "twix", "bounty", "ritter sport", "kinder", "ferrero", "raffaello", "oreo", "tuc",
-    "lays", "lay's", "pringles", "cheetos", "doritos", "belvita", "yashkino", "ozera",
-    "бабаевский", "красный октябрь", "рот фронт", "вдохновение", "коровка",
-    "азовская", "белевск", "шарлиз", "красная цена", "моя цена", "маркет перекресток",
-    "зеленая линия", "lenta", "лента", "globus", "глобус", "ашан", "spar",
-    "fitneshock", "fitnesshock", "rex", "protein rex", "bionova", "bite",
+    "teos", "теос", "makfa", "макфа", "barilla", "барилла", "bonduelle", "бондюэль",
+    "hochland", "хохланд", "almette", "альметте", "president", "президент",
+    "danissimo", "даниссимо", "actibio", "актибио", "danone", "данон", "ehrmann", "эрман",
+    "alpro", "алпро", "nemoloko", "немолоко", "пестрав", "простоквашино",
+    "савушкин", "вкусвилл", "vkusvill", "самокат", "samokat", "яшкино", "мираторг", "miratorg",
+    "петелинка", "индилайт", "indilight", "домик в деревне", "чудо", "фрутоняня", "агуша",
+    "добрый", "черкизово", "velkom", "велком", "останкино", "вязанка", "папа может", "дымов",
+    "sloboda", "слобода", "махеев", "ряба", "astoria", "балтимор",
+    "calve", "heinz", "хайнц", "kikkoman", "sen soy", "сен сой", "santa maria", "kotanyi",
+    "nescafe", "jacobs", "якобс", "lavazza", "paulig", "carte noire",
+    "milka", "милка", "alpen gold", "snickers", "mars", "twix", "bounty", "kitkat", "picnic", "nuts",
+    "ritter sport", "риттер", "schogetten", "kinder", "ferrero", "raffaello", "nutella", "нутелла",
+    "oreo", "belvita", "tuc", "haribo", "skittles", "chupa",
+    "lays", "lay's", "pringles", "cheetos", "doritos", "yashkino", "ozera", "kdv",
+    "бабаевский", "красный октябрь", "рот фронт", "вдохновение", "коровка", "аленка", "коркунов",
+    "азовская", "белевск", "шарлиз", "хлебный спас", "любятово", "юбилейное", "коломенское",
+    "красная цена", "моя цена", "маркет перекресток", "зеленая линия", "global village",
+    "lenta", "лента", "globus", "глобус", "ашан", "auchan", "spar", "metro chef",
+    "fitneshock", "fitnesshock", "protein rex", "bionova", "bite", "bootybar", "soj", "primebar",
+    "увелка", "uvelka", "мистраль", "mistral", "националь", "щебекинск", "federici", "maltagliati",
+    "de cecco", "borges", "monini", "mutti", "дядя ваня", "пиканта", "помидорка",
+    "ростагрокомплекс", "александров", "свитлогорье", "эконива", "вкуснотеево", "чебаркуль",
+    "пармалат", "parmalat", "брест-литовск", "тысяча озер", "ламбер", "bonfesto", "galbani",
+    "санта бремор", "русское море", "меридиан", "vici",
+    "сибирская коллекция", "ермолино", "горячая штучка", "сытоедов", "4 сезона",
+    "вкусно и точка", "rostic", "ростикс", "додо", "dodo", "burger king", "бургер кинг", "теремок",
+    "сады придонья", "rich", "черноголовка", "святой источник", "borjomi", "боржоми", "ессентуки",
+    "adrenaline", "red bull", "monster", "burn", "flash up", "gorilla", "lit energy",
 )
 
 # Products where pack_weight_g MUST NEVER leak into piece_weight_g
@@ -85,36 +105,114 @@ ZERO_CAL_DRINK_RE = re.compile(
 BRAND_ALIASES: List[Tuple[str, str]] = [
     ("барни", "barni медвежонок"),
     ("barni", "барни медвежонок"),
-    ("korner", "корнер хлебцы др корнер"),
+    ("barilla", "барилла барила макароны паста"),
+    ("барилла", "barilla барила"),
+    ("bonduelle", "бондюэль бондюель"),
+    ("бондюэль", "bonduelle бондюель"),
+    ("korner", "корнер хлебцы доктор корнер"),
     ("корнер", "korner dr korner"),
-    ("bombbar", "бомббар"),
-    ("бомббар", "bombbar"),
+    ("bombbar", "бомббар бомбар"),
+    ("бомббар", "bombbar бомбар"),
     ("chikalab", "чикалаб"),
     ("чикалаб", "chikalab"),
-    ("snaq", "снак фабрик"),
+    ("snaq", "снак фабрик snaqer"),
     ("exponenta", "экспонента"),
     ("экспонента", "exponenta"),
     ("epica", "эпика"),
     ("эпика", "epica"),
-    ("teos", "теос"),
+    ("teos", "теос савушкин"),
     ("теос", "teos"),
     ("пестравск", "pestravsky"),
-    ("яшкино", "yashkino"),
+    ("яшкино", "yashkino kdv"),
+    ("yashkino", "яшкино"),
     ("макфа", "makfa"),
-    ("вкусвилл", "vkusvill"),
+    ("makfa", "макфа"),
+    ("увелка", "uvelka"),
+    ("uvelka", "увелка"),
+    ("мистраль", "mistral"),
+    ("mistral", "мистраль"),
+    ("вкусвилл", "vkusvill вв"),
+    ("vkusvill", "вкусвилл"),
+    ("самокат", "samokat"),
+    ("samokat", "самокат"),
+    ("мираторг", "miratorg"),
+    ("miratorg", "мираторг"),
+    ("индилайт", "indilight"),
+    ("indilight", "индилайт"),
+    ("простоквашино", "prostokvashino"),
+    ("савушкин", "savushkin"),
+    ("ростагрокомплекс", "александров бю александров"),
+    ("александров", "ростагрокомплекс"),
     ("snickers", "сникерс"),
     ("сникерс", "snickers"),
     ("twix", "твикс"),
     ("mars", "марс"),
     ("bounty", "баунти"),
+    ("kitkat", "киткат кит кат"),
+    ("picnic", "пикник"),
     ("oreo", "орео"),
-    ("alpen gold", "альпен гольд"),
+    ("belvita", "бельвита"),
+    ("alpen gold", "альпен гольд алпен голд"),
     ("milka", "милка"),
     ("kinder", "киндер"),
+    ("ferrero", "ферреро"),
+    ("raffaello", "раффаэлло рафаэлло"),
+    ("nutella", "нутелла нутела"),
+    ("ritter", "риттер спорт"),
+    ("schogetten", "шогеттен"),
+    ("haribo", "харибо"),
     ("hochland", "хохланд"),
-    ("almette", "альметте"),
-    ("lays", "лейс"),
+    ("хохланд", "hochland"),
+    ("almette", "альметте алметте"),
+    ("альметте", "almette"),
+    ("president", "президент"),
+    ("galbani", "гальбани"),
+    ("bonfesto", "бонфесто"),
+    ("alpro", "алпро альпро"),
+    ("nemoloko", "немолоко"),
+    ("немолоко", "nemoloko"),
+    ("danissimo", "даниссимо"),
+    ("actibio", "актибио активиа"),
+    ("ehrmann", "эрманн эрман epica"),
+    ("parmalat", "пармалат"),
+    ("lays", "лейс лэйс чипсы"),
+    ("pringles", "принглс принглз"),
+    ("cheetos", "читос"),
+    ("doritos", "доритос"),
+    ("heinz", "хайнц"),
+    ("calve", "кальве"),
+    ("kikkoman", "киккоман"),
+    ("sen soy", "сен сой"),
+    ("santa maria", "санта мария"),
+    ("kotanyi", "котани"),
+    ("de cecco", "де чекко"),
+    ("federici", "федеричи"),
+    ("maltagliati", "мальтальяти"),
+    ("borges", "борхес боргес"),
+    ("monini", "монини"),
+    ("mutti", "мутти"),
+    ("dr oetker", "доктор эткер"),
+    ("jacobs", "якобс"),
+    ("nescafe", "нескафе"),
+    ("lavazza", "лавацца"),
+    ("paulig", "паулиг"),
+    ("carte noire", "карт нуар"),
+    ("borjomi", "боржоми"),
+    ("red bull", "ред булл редбулл"),
+    ("monster", "монстр энерджи"),
+    ("adrenaline", "адреналин раш"),
     ("protein rex", "протеин рекс"),
+    ("fitnesshock", "фитнес шок фитнесшок"),
+    ("fitneshock", "фитнес шок фитнесшок"),
+    ("bionova", "бионова"),
+    ("bootybar", "бутибар"),
+    ("rostic", "ростикс кфс kfc"),
+    ("ростикс", "rostics kfc кфс"),
+    ("додо", "dodo пицца"),
+    ("dodo", "додо пицца"),
+    ("burger king", "бургер кинг бк"),
+    ("бургер кинг", "burger king бк"),
+    ("вкусно и точка", "макдак макдональдс"),
 ]
 
 # Built-in verified baseline whole foods & flagship Russian products
@@ -307,14 +405,14 @@ def parse_piece_weight_from_serving(name: str, brand: str, serving_size: str, se
     if srv_val is not None:
         # Never allow equal pack_weight_g >= 80 unless genuinely single-pack bar/item
         if pack_weight_g and abs(srv_val - pack_weight_g) < 1.5 and pack_weight_g >= 80:
-            if SINGLE_PACK_ITEM_RE.search(combined_name) and pack_weight_g <= 120:
+            if SINGLE_PACK_ITEM_RE.search(combined_name) and pack_weight_g <= 120 and not re.search(r"барни|barni", combined_name, re.IGNORECASE):
                 return srv_val
             return None
         return srv_val
 
     # Genuine single-pack items (e.g. 60g protein bar, 45g glazed curd bar)
     if pack_weight_g and 15.0 <= pack_weight_g <= 110.0:
-        if SINGLE_PACK_ITEM_RE.search(combined_name) and not MULTI_OR_BULK_RE.search(combined_name):
+        if SINGLE_PACK_ITEM_RE.search(combined_name) and not MULTI_OR_BULK_RE.search(combined_name) and not re.search(r"барни|barni", combined_name, re.IGNORECASE):
             return round(pack_weight_g, 1)
 
     return None
@@ -375,17 +473,75 @@ def is_valid_macros(name: str, cal100: Optional[float], p100: Optional[float], f
     return (cal, p, f, c)
 
 
+_LAT_DIGRAPHS = (
+    ("shch", "щ"), ("sch", "ш"), ("ch", "ч"), ("sh", "ш"), ("zh", "ж"),
+    ("kh", "х"), ("ts", "ц"), ("ya", "я"), ("yu", "ю"), ("yo", "е"),
+    ("ph", "ф"), ("th", "т"), ("ck", "к"), ("qu", "кв"),
+)
+_LAT_SINGLE = str.maketrans({
+    "a": "а", "b": "б", "c": "к", "d": "д", "e": "е", "f": "ф", "g": "г",
+    "h": "х", "i": "и", "j": "дж", "k": "к", "l": "л", "m": "м", "n": "н",
+    "o": "о", "p": "п", "q": "к", "r": "р", "s": "с", "t": "т", "u": "у",
+    "v": "в", "w": "в", "x": "кс", "y": "и", "z": "з",
+})
+_RU_TO_LAT_MAP = {
+    "а": "a", "б": "b", "в": "v", "г": "g", "д": "d", "е": "e", "ж": "zh",
+    "з": "z", "и": "i", "й": "y", "к": "k", "л": "l", "м": "m", "н": "n",
+    "о": "o", "п": "p", "р": "r", "с": "s", "т": "t", "у": "u", "ф": "f",
+    "х": "kh", "ц": "ts", "ч": "ch", "ш": "sh", "щ": "shch", "ъ": "",
+    "ы": "y", "ь": "", "э": "e", "ю": "yu", "я": "ya",
+}
+
+
+def translit_lat_to_ru(text: str) -> str:
+    s = text.lower()
+    for src, dst in _LAT_DIGRAPHS:
+        s = s.replace(src, dst)
+    return s.translate(_LAT_SINGLE)
+
+
+def translit_ru_to_lat(text: str) -> str:
+    return "".join(_RU_TO_LAT_MAP.get(ch, ch) for ch in text.lower())
+
+
+def collapse_doubles(text: str) -> str:
+    return DOUBLE_CHAR_RE.sub(r"\1", text)
+
+
 def enrich_search_norm(name: str, brand: str, extra_keywords: List[str] = None) -> str:
     parts = [brand, name]
     if extra_keywords:
         parts.extend(extra_keywords)
     base = normalize_search_text(" ".join(parts))
-    extra_aliases = []
+    extra_tokens: List[str] = []
+
     for needle, alias in BRAND_ALIASES:
         if needle in base:
-            extra_aliases.append(alias)
-    if extra_aliases:
-        base = normalize_search_text(base + " " + " ".join(extra_aliases))
+            extra_tokens.append(alias)
+
+    # Universal bidirectional phonetic brand/token indexing (e.g. barilla <-> барилла/барила)
+    brand_norm = normalize_search_text(brand)
+    for tok in base.split():
+        if len(tok) < 3 or tok.isdigit():
+            continue
+        collapsed = collapse_doubles(tok)
+        if collapsed != tok and len(collapsed) >= 3:
+            extra_tokens.append(collapsed)
+        if LATIN_RE.search(tok):
+            ru_form = translit_lat_to_ru(tok)
+            if len(ru_form) >= 3:
+                extra_tokens.append(ru_form)
+                ru_col = collapse_doubles(ru_form)
+                if ru_col != ru_form and len(ru_col) >= 3:
+                    extra_tokens.append(ru_col)
+        elif brand_norm and tok in brand_norm.split() and CYRILLIC_RE.search(tok):
+            lat_form = translit_ru_to_lat(tok)
+            if len(lat_form) >= 3:
+                extra_tokens.append(lat_form)
+
+    if extra_tokens:
+        deduped = list(dict.fromkeys(base.split() + normalize_search_text(" ".join(extra_tokens)).split()))
+        return " ".join(deduped)
     return base
 
 
@@ -463,8 +619,8 @@ def is_ru_or_cis_row(code: str, countries: str, name: str, brand: str) -> Tuple[
     if not (is_ru_country or is_ru_prefix or has_cyrillic or has_ru_brand):
         return (False, 0)
 
-    # Filter out mostly foreign products that merely mention Russia unless Cyrillic / 460-469 / RU brand
-    if not has_cyrillic and not is_ru_prefix and not has_ru_brand:
+    # Keep Russian/CIS products, Cyrillic items, known retail brands, and any branded item sold in Russia
+    if not has_cyrillic and not is_ru_prefix and not has_ru_brand and not (is_ru_country and len(brand) >= 2):
         return (False, 0)
 
     if is_ru_country:
@@ -498,20 +654,28 @@ def clean_brand_value(raw_brands: Any) -> str:
     return raw[:60]
 
 
-def fetch_searchalicious_page(query: str, page: int, page_size: int, sort_by: Optional[str], ctx: ssl.SSLContext) -> List[Dict[str, Any]]:
+def fetch_searchalicious_page(
+    query: str,
+    page: int,
+    page_size: int,
+    sort_by: Optional[str],
+    ctx: ssl.SSLContext,
+    langs: Optional[str] = None,
+) -> List[Dict[str, Any]]:
     params: Dict[str, Any] = {
         "q": query,
-        "langs": "ru",
         "page_size": page_size,
         "page": page,
         "fields": SEARCH_FIELDS,
     }
+    if langs:
+        params["langs"] = langs
     if sort_by:
         params["sort_by"] = sort_by
     url = f"{SEARCHALICIOUS_URL}?{urllib.parse.urlencode(params)}"
     for attempt in range(3):
         try:
-            req = urllib.request.Request(url, headers={"User-Agent": "FormApp/3.1 (offline-ru-db-builder)"})
+            req = urllib.request.Request(url, headers={"User-Agent": "FormApp/3.4 (offline-ru-db-builder)"})
             with urllib.request.urlopen(req, timeout=15, context=ctx) as resp:
                 data = json.loads(resp.read().decode("utf-8", errors="replace"))
                 hits = data.get("hits")
@@ -535,14 +699,17 @@ def harvest_off_russia_searchalicious(cache_path: str, refresh: bool = False) ->
         print(f"Loaded {len(cached)} cached candidate rows.")
         return cached
 
-    print(f"Harvesting OpenFoodFacts Russia dataset via Search-a-licious ({SEARCHALICIOUS_URL}) ...")
+    print(f"Harvesting OpenFoodFacts Russia & Retail Brands dataset via Search-a-licious ({SEARCHALICIOUS_URL}) ...")
     t0 = time.time()
     ctx = make_ssl_context()
 
     # Elasticsearch caps page * page_size <= 10000
     shards: List[Tuple[str, Optional[str], int, int]] = [
         ('countries:"en:russia"', "-unique_scans_n", 500, 20),
-        ('code:460*', "-unique_scans_n", 500, 10),
+        ('countries:"en:russia"', "-completeness", 500, 12),
+        ('countries:"en:belarus"', "-unique_scans_n", 500, 6),
+        ('countries:"en:kazakhstan"', "-unique_scans_n", 500, 4),
+        ('code:460*', "-unique_scans_n", 500, 12),
         ('code:4600*', "-unique_scans_n", 500, 10),
         ('code:4601*', "-unique_scans_n", 500, 8),
         ('code:4602*', "-unique_scans_n", 500, 8),
@@ -550,7 +717,17 @@ def harvest_off_russia_searchalicious(cache_path: str, refresh: bool = False) ->
         ('code:4604*', "-unique_scans_n", 500, 8),
         ('code:4605*', "-unique_scans_n", 500, 8),
         ('code:4606*', "-unique_scans_n", 500, 8),
-        ('code:4607*', "-unique_scans_n", 500, 10),
+        ('code:4607*', "-unique_scans_n", 500, 12),
+        ('code:46070*', "-unique_scans_n", 500, 10),
+        ('code:46071*', "-unique_scans_n", 500, 5),
+        ('code:46072*', "-unique_scans_n", 500, 3),
+        ('code:46073*', "-unique_scans_n", 500, 3),
+        ('code:46074*', "-unique_scans_n", 500, 3),
+        ('code:46075*', "-unique_scans_n", 500, 3),
+        ('code:46076*', "-unique_scans_n", 500, 3),
+        ('code:46077*', "-unique_scans_n", 500, 3),
+        ('code:46078*', "-unique_scans_n", 500, 3),
+        ('code:46079*', "-unique_scans_n", 500, 3),
         ('code:4608*', "-unique_scans_n", 500, 8),
         ('code:4609*', "-unique_scans_n", 500, 8),
         ('code:461*', "-unique_scans_n", 500, 10),
@@ -562,27 +739,60 @@ def harvest_off_russia_searchalicious(cache_path: str, refresh: bool = False) ->
         ('code:467*', "-unique_scans_n", 500, 10),
         ('code:468*', "-unique_scans_n", 500, 10),
         ('code:469*', "-unique_scans_n", 500, 10),
-        ('code:481*', "-unique_scans_n", 500, 8),
+        ('code:481*', "-unique_scans_n", 500, 10),
         ('code:4620*', "-unique_scans_n", 500, 8),
         ('code:4630*', "-unique_scans_n", 500, 8),
         ('code:4640*', "-unique_scans_n", 500, 8),
         ('code:4650*', "-unique_scans_n", 500, 8),
         ('code:4670*', "-unique_scans_n", 500, 8),
         ('code:4680*', "-unique_scans_n", 500, 8),
+        ('code:807680*', "-unique_scans_n", 250, 3),
     ]
+
+    brand_shards = [
+        "brands:barilla", "brands:bonduelle", "brands:hochland", "brands:almette",
+        "brands:president", "brands:alpro", "brands:danone", "brands:ehrmann",
+        "brands:ritter-sport", "brands:milka", "brands:alpen-gold", "brands:kinder",
+        "brands:ferrero", "brands:nutella", "brands:raffaello", "brands:oreo",
+        "brands:belvita", "brands:pringles", "brands:lays", "brands:heinz",
+        "brands:calve", "brands:kikkoman", "brands:santa-maria", "brands:kotanyi",
+        "brands:de-cecco", "brands:borges", "brands:mutti", "brands:dr-oetker",
+        "brands:haribo", "brands:schogetten", "brands:snickers", "brands:mars",
+        "brands:twix", "brands:bounty", "brands:kitkat", "brands:red-bull",
+        "brands:monster", "brands:nescafe", "brands:jacobs", "brands:lavazza",
+        "brands:paulig", "brands:makfa", "brands:bombbar", "brands:chikalab",
+        "brands:epica", "brands:exponenta", "brands:parmalat", "brands:galbani",
+    ]
+    for bq in brand_shards:
+        shards.append((bq, "-unique_scans_n", 250, 2))
+
     keyword_shards = [
         "барни", "korner", "хлебцы", "пестравский", "bombbar", "snaq", "chikalab",
         "exponenta", "вкусвилл", "самокат", "простоквашино", "савушкин", "мираторг",
         "петелинка", "индилайт", "epica", "teos", "яшкино", "бабаевский", "макфа",
-        "увелка", "творог", "кефир", "молоко", "сырок", "йогурт", "сыр", "колбаса",
-        "хлеб", "печенье", "мороженое", "шоколад", "батончик", "гречка", "рис", "макароны",
-        "сметана", "ряженка", "масло", "сосиски", "пельмени", "вареники", "рыба",
-        "лосось", "форель", "тунец", "курица", "индейка", "говядина", "свинина",
-        "яйцо", "овсянка", "хлопья", "мюсли", "чипсы", "орехи", "миндаль", "арахис",
-        "сок", "чай", "кофе", "соус", "майонез", "кетчуп", "конфеты", "зефир", "мармелад",
+        "увелка", "мистраль", "националь", "щебекинские", "ростагрокомплекс", "александров",
+        "эконива", "вкуснотеево", "свитлогорье", "коровка из кореновки", "брест-литовск",
+        "тысяча озер", "ламбер", "санта бремор", "русское море", "vici", "дымов",
+        "черкизово", "вязанка", "папа может", "останкино", "велком", "сибирская коллекция",
+        "ермолино", "горячая штучка", "сытоедов", "4 сезона", "дядя ваня", "пиканта",
+        "махеев", "слобода", "любятово", "юбилейное", "хлебный спас", "коломенское",
+        "красный октябрь", "рот фронт", "аленка", "коркунов", "белевская пастила",
+        "добрый", "сады придонья", "черноголовка", "святой источник", "боржоми", "ессентуки",
+        "protein rex", "fitnesshock", "bionova", "немолоко", "nemoloko", "sen soy",
+        "творог", "кефир", "молоко", "сырок", "йогурт", "сыр", "колбаса", "ветчина",
+        "хлеб", "лаваш", "тортилья", "печенье", "вафли", "пряники", "круассан",
+        "мороженое", "шоколад", "батончик", "гречка", "рис", "макароны", "спагетти", "паста",
+        "булгур", "кускус", "чечевица", "нут", "фасоль", "горошек", "кукуруза",
+        "сметана", "ряженка", "сливки", "масло", "сосиски", "сардельки", "пельмени", "вареники",
+        "котлеты", "наггетсы", "блины", "сырники", "рыба", "лосось", "форель", "тунец", "сельдь",
+        "креветки", "курица", "индейка", "говядина", "свинина", "фарш", "яйцо",
+        "овсянка", "хлопья", "мюсли", "гранола", "каша", "чипсы", "сухарики", "попкорн",
+        "орехи", "миндаль", "фундук", "кешью", "фисташки", "грецкий орех", "арахис", "паста арахисовая",
+        "семечки", "сок", "морс", "квас", "чай", "кофе", "какао", "соус", "песто", "майонез",
+        "кетчуп", "горчица", "хумус", "паштет", "икра", "конфеты", "зефир", "мармелад", "халва",
     ]
     for kw in keyword_shards:
-        shards.append((kw, None, 250, 2))
+        shards.append((kw, "-unique_scans_n", 250, 2))
 
     raw_hits: List[Dict[str, Any]] = []
 
@@ -590,7 +800,7 @@ def harvest_off_russia_searchalicious(cache_path: str, refresh: bool = False) ->
         q, sort_by, ps, max_pages = spec
         collected: List[Dict[str, Any]] = []
         for p in range(1, max_pages + 1):
-            hits = fetch_searchalicious_page(q, p, ps, sort_by, ctx)
+            hits = fetch_searchalicious_page(q, p, ps, sort_by, ctx, langs=None)
             if not hits:
                 break
             collected.extend(hits)
@@ -598,20 +808,26 @@ def harvest_off_russia_searchalicious(cache_path: str, refresh: bool = False) ->
                 break
         return (q, collected)
 
-    with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
+    with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
         futures = [pool.submit(fetch_shard, s) for s in shards]
         for idx, fut in enumerate(concurrent.futures.as_completed(futures), 1):
             q, shard_hits = fut.result()
             raw_hits.extend(shard_hits)
-            if idx % 10 == 0 or idx == len(shards):
+            if idx % 20 == 0 or idx == len(shards):
                 print(f"  ...completed {idx}/{len(shards)} shards ({len(raw_hits):,} raw hits in {time.time() - t0:.1f}s)")
 
     kept: List[Dict[str, Any]] = []
     for hit in raw_hits:
         raw_name = html.unescape(str(hit.get("product_name_ru") or hit.get("product_name") or "")).strip()
+        gen_name = html.unescape(str(hit.get("generic_name_ru") or hit.get("generic_name") or "")).strip()
+        brand = clean_brand_value(hit.get("brands"))
+        if brand and raw_name.lower() == brand.lower() and gen_name:
+            raw_name = f"{brand} {gen_name}".strip()
         if len(raw_name) < 2 or raw_name.isdigit():
             continue
-        brand = clean_brand_value(hit.get("brands"))
+        if brand and normalize_search_text(raw_name) == normalize_search_text(brand):
+            # Skip nameless placeholder entries where product_name is literally only the brand name
+            continue
         code = clean_barcode(hit.get("code") or "") or ""
 
         ct_val = hit.get("countries_tags") or []
@@ -863,10 +1079,11 @@ def main() -> int:
     args = parser.parse_args()
 
     curated_builtin = [dict(x) for x in CURATED_RU_PRODUCTS]
+    curated_dishes = [dict(x) for x in CURATED_DISHES_AND_BRANDS]
     curated_html = extract_curated_from_index_html()
     off_rows = harvest_off_russia_searchalicious(args.cache, refresh=args.refresh)
 
-    all_candidates = curated_builtin + curated_html + off_rows
+    all_candidates = curated_builtin + curated_dishes + curated_html + off_rows
     final_products = deduplicate_and_rank(all_candidates)
     out_path = Path(args.out)
     build_sqlite_db(final_products, out_path)
