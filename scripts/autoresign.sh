@@ -511,6 +511,14 @@ run_autoresign() {
         fi
         if [[ $restored_any -eq 0 ]]; then
             log_msg "✨ Apple выдал свежий 7-дневный профиль!"
+        elif [[ $build_ok -eq 0 && $rem_sec -gt 0 ]]; then
+            log_msg "🔄 Повторяем чистую сборку с активным локальным профилем (осталось $rem_hours ч.)..."
+            if xcodebuild -project "$PROJECT_FILE" \
+                 -scheme "$SCHEME" \
+                 -destination "id=$dev_id" \
+                 build > "$build_log" 2>&1; then
+                build_ok=1
+            fi
         fi
         MOVED_MAIN_PROV_NAME=""
         MOVED_WIDGET_PROV_NAME=""
