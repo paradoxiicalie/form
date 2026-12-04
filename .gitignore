@@ -28,3 +28,5 @@ timeline.xctimeline
 scripts/*.log
 scripts/last_resign.txt
 scripts/last_alert.txt
+scripts/last_renewal_fail.txt
+scripts/last_account_alert.txt

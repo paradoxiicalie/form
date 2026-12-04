@@ -14,10 +14,13 @@ PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 LOG_FILE="$SCRIPT_DIR/autoresign.log"
 STATE_FILE="$SCRIPT_DIR/last_resign.txt"
 ALERT_FILE="$SCRIPT_DIR/last_alert.txt"
+RENEWAL_FAIL_FILE="$SCRIPT_DIR/last_renewal_fail.txt"
+ACCOUNT_ALERT_FILE="$SCRIPT_DIR/last_account_alert.txt"
 PROJECT_FILE="$PROJECT_DIR/form.xcodeproj"
 SCHEME="form"
 MAX_AGE_DAYS=2 # Продлеваем каждые 2 дня (запас 5 дней гарантирует, что профиль никогда не истечет)
 MAX_AGE_SECONDS=$((MAX_AGE_DAYS * 86400))
+RENEWAL_BACKOFF_SECONDS=$((6 * 3600)) # Не долбим Apple чаще 1 раза в 6ч при сбое сессии
 LOG_MAX_BYTES=1048576
 
 LOCK_DIR="/tmp/form_autoresign.lock"
@@ -376,6 +379,7 @@ run_autoresign() {
     pre_w_rem_sec="${pre_w_rest%%|*}"
 
     if [[ "$force_flag" != "--force" && -f "$STATE_FILE" && $pre_rem_sec -gt 172800 && $pre_w_rem_sec -gt 172800 ]]; then
+        rm -f "$RENEWAL_FAIL_FILE" "$ACCOUNT_ALERT_FILE" 2>/dev/null || true
         local last_run
         last_run=$(cat "$STATE_FILE" 2>/dev/null)
         if [[ "$last_run" =~ ^[0-9]+$ ]]; then
@@ -384,6 +388,15 @@ run_autoresign() {
                 # Оба профиля свежие (>48ч) и недавно ставили, тихо выходим
                 exit 0
             fi
+        fi
+    fi
+
+    # Антиспам при сбое продления Apple ID: в фоне не долбим Xcode/Apple чаще раза в 6 часов
+    if [[ "$force_flag" != "--force" && -f "$RENEWAL_FAIL_FILE" ]]; then
+        local last_fail
+        last_fail=$(cat "$RENEWAL_FAIL_FILE" 2>/dev/null)
+        if [[ "$last_fail" =~ ^[0-9]+$ && $((now - last_fail)) -lt $RENEWAL_BACKOFF_SECONDS ]]; then
+            exit 0
         fi
     fi
 
@@ -423,7 +436,11 @@ run_autoresign() {
 
     log_msg "🔄 Запуск автообновления form для $dev_name [$dev_id]..."
 
-    # Проверка расхождения web-ядра index.html <-> form/index.html перед компиляцией
+    # Проверка целостности и синхронизации web-ядра index.html <-> form/index.html перед компиляцией
+    if ! grep -q "<title>.*</title>" "$PROJECT_DIR/index.html"; then
+        log_msg "❌ Критическая ошибка: в index.html повреждён тег <title>...</title>. Сборка отменена."
+        exit 1
+    fi
     if ! diff -q "$PROJECT_DIR/index.html" "$PROJECT_DIR/form/index.html" >/dev/null 2>&1; then
         log_msg "⚠️ Расхождение index.html и form/index.html — синхронизируем index.html -> form/index.html перед сборкой"
         cp -f "$PROJECT_DIR/index.html" "$PROJECT_DIR/form/index.html"
@@ -510,14 +527,37 @@ run_autoresign() {
             restored_any=1
         fi
         if [[ $restored_any -eq 0 ]]; then
+            rm -f "$RENEWAL_FAIL_FILE" "$ACCOUNT_ALERT_FILE" 2>/dev/null || true
             log_msg "✨ Apple выдал свежий 7-дневный профиль!"
-        elif [[ $build_ok -eq 0 && $rem_sec -gt 0 ]]; then
-            log_msg "🔄 Повторяем чистую сборку с активным локальным профилем (осталось $rem_hours ч.)..."
-            if xcodebuild -project "$PROJECT_FILE" \
-                 -scheme "$SCHEME" \
-                 -destination "id=$dev_id" \
-                 build > "$build_log" 2>&1; then
-                build_ok=1
+        else
+            echo "$now" > "$RENEWAL_FAIL_FILE"
+            if grep -qiE "No Accounts|session has expired|Sign in|Apple ID" "$build_log" 2>/dev/null; then
+                log_msg "🔑 В Xcode отсутствует активная сессия Apple ID (No Accounts). Продление отложено на 6 ч."
+                local last_acc_alert=0
+                [[ -f "$ACCOUNT_ALERT_FILE" ]] && last_acc_alert=$(cat "$ACCOUNT_ALERT_FILE" 2>/dev/null)
+                [[ ! "$last_acc_alert" =~ ^[0-9]+$ ]] && last_acc_alert=0
+                if [[ $((now - last_acc_alert)) -ge 43200 || "$force_flag" == "--force" ]]; then
+                    echo "$now" > "$ACCOUNT_ALERT_FILE"
+                    notify_mac "FORM // ВХОД В XCODE" "В Xcode слетел Apple ID! Открой Xcode → Settings → Accounts (до конца профиля: $rem_hours ч.)."
+                fi
+            fi
+
+            if [[ "$force_flag" != "--force" ]]; then
+                log_msg "⏸️ Фоновый режим: новый профиль не получен, пропускаем бессмысленную переустановку старого профиля."
+                MOVED_MAIN_PROV_NAME=""
+                MOVED_WIDGET_PROV_NAME=""
+                rm -rf "$PROV_BACKUP_DIR" 2>/dev/null || true
+                exit 0
+            fi
+
+            if [[ $build_ok -eq 0 && $rem_sec -gt 0 ]]; then
+                log_msg "🔄 Ручной --force: повторяем чистую сборку с активным локальным профилем (осталось $rem_hours ч.)..."
+                if xcodebuild -project "$PROJECT_FILE" \
+                     -scheme "$SCHEME" \
+                     -destination "id=$dev_id" \
+                     build > "$build_log" 2>&1; then
+                    build_ok=1
+                fi
             fi
         fi
         MOVED_MAIN_PROV_NAME=""
@@ -550,57 +590,29 @@ run_autoresign() {
         exit 1
     fi
 
-    # Всегда синхронизируем свежий index.html в бандл
-    cp -f "$PROJECT_DIR/index.html" "$app_path/index.html"
+    # Проверяем, нужно ли вмешиваться в подпись (xcodebuild уже вшил свежий form/index.html и подписал с --generate-entitlement-der)
+    local need_resign=0
+    if ! diff -q "$PROJECT_DIR/index.html" "$app_path/index.html" >/dev/null 2>&1; then
+        cp -f "$PROJECT_DIR/index.html" "$app_path/index.html"
+        need_resign=1
+    fi
 
-    # Определяем сертификат подписи динамически
-    local cert_id
-    cert_id=$(security find-identity -v -p codesigning 2>/dev/null | sed -n 's/.*"\(Apple Development:[^"]*\)".*/\1/p' | head -n 1)
-    [[ -z "$cert_id" ]] && cert_id="Apple Development: paradoxicalie@gmail.com (2X34LYF2JH)"
-
-    # Управление виджетом: если профиль виджета активен — строго подписываем, иначе временно прячем PlugIns с откатом через trap
     local widget_appex="$app_path/PlugIns/FormWidgetExtension.appex"
     if [[ -d "$widget_appex" ]]; then
         local widget_prov="$widget_appex/embedded.mobileprovision"
-        local user_widget_prov
-        user_widget_prov=$(find_newest_profile "com.form.app.form.FormWidget")
-        if [[ -n "$user_widget_prov" && -f "$user_widget_prov" ]]; then
-            cp -f "$user_widget_prov" "$widget_prov"
-        fi
-
-        local widget_info
+        local widget_info w_rem_sec
         widget_info=$(get_profile_info "$widget_prov")
-        local w_rem_sec="${widget_info#*|}"
+        w_rem_sec="${widget_info#*|}"
         w_rem_sec="${w_rem_sec%%|*}"
-
-        if [[ $w_rem_sec -gt 0 ]]; then
-            log_msg "📱 Профиль FormWidgetExtension активен. Подписываем виджет..."
-            if ! extract_profile_entitlements "$widget_prov" "$WIDGET_ENT_FILE"; then
-                log_msg "❌ Ошибка извлечения entitlements виджета FormWidgetExtension"
-                exit 1
-            fi
-            if ! sign_nested_items "$widget_appex" "$cert_id" 0; then
-                exit 1
-            fi
-            if ! codesign --force --sign "$cert_id" --entitlements "$WIDGET_ENT_FILE" "$widget_appex" >/dev/null 2>&1; then
-                log_msg "❌ Ошибка подписи FormWidgetExtension.appex"
-                exit 1
-            fi
-        else
+        if [[ $w_rem_sec -le 0 ]]; then
             log_msg "⚠️ Профиль FormWidgetExtension истек или отсутствует. Временно переносим PlugIns в backup (откат через trap)."
             mkdir -p "$PLUGINS_BACKUP_DIR"
             mv -f "$app_path/PlugIns" "$PLUGINS_BACKUP_DIR/PlugIns"
+            need_resign=1
         fi
     fi
 
-    # Гарантируем наличие самого свежего активного provisioning profile для form.app
-    local latest_main_prov
-    latest_main_prov=$(find_newest_profile "com.form.app.form")
-    if [[ -n "$latest_main_prov" && -f "$latest_main_prov" ]]; then
-        cp -f "$latest_main_prov" "$app_path/embedded.mobileprovision"
-    fi
-
-    # Проверяем итоговый срок действия профиля перед установкой на устройство
+    # Проверяем итоговый срок действия встроенного профиля перед установкой на устройство
     local final_info
     final_info=$(get_profile_info "$app_path/embedded.mobileprovision")
     local final_exp_ts="${final_info%%|*}"
@@ -616,16 +628,28 @@ run_autoresign() {
         exit 1
     fi
 
-    # Извлекаем полные entitlements из активного профиля form.app и строго переподписываем
-    if [[ -f "$app_path/embedded.mobileprovision" ]]; then
-        if ! extract_profile_entitlements "$app_path/embedded.mobileprovision" "$MAIN_ENT_FILE"; then
-            log_msg "❌ Ошибка извлечения entitlements из embedded.mobileprovision"
-            exit 1
+    # Переподписываем вручную ТОЛЬКО если меняли содержимое бандла (сохраняя --generate-entitlement-der для iOS 15+)
+    if [[ $need_resign -eq 1 ]]; then
+        local cert_id
+        cert_id=$(security find-identity -v -p codesigning 2>/dev/null | sed -n 's/.*"\(Apple Development:[^"]*\)".*/\1/p' | head -n 1)
+        [[ -z "$cert_id" ]] && cert_id="Apple Development: paradoxicalie@gmail.com (2X34LYF2JH)"
+
+        local xcent_file
+        xcent_file=$(find "$app_dir/../../Intermediates.noindex" -name "form.app.xcent" 2>/dev/null | head -n 1)
+        local ent_to_use="$MAIN_ENT_FILE"
+        if [[ -n "$xcent_file" && -s "$xcent_file" ]]; then
+            ent_to_use="$xcent_file"
+        else
+            if ! extract_profile_entitlements "$app_path/embedded.mobileprovision" "$MAIN_ENT_FILE"; then
+                log_msg "❌ Ошибка извлечения entitlements из embedded.mobileprovision"
+                exit 1
+            fi
         fi
+
         if ! sign_nested_items "$app_path" "$cert_id" 1; then
             exit 1
         fi
-        if ! codesign --force --sign "$cert_id" --entitlements "$MAIN_ENT_FILE" "$app_path" >/dev/null 2>&1; then
+        if ! codesign --force --sign "$cert_id" --entitlements "$ent_to_use" --timestamp=none --generate-entitlement-der "$app_path" >/dev/null 2>&1; then
             log_msg "❌ Ошибка подписи бандла $app_path"
             exit 1
         fi
