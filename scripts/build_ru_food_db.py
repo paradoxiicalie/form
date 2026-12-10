@@ -73,6 +73,9 @@ RU_BRAND_KEYWORDS = (
     "вкусно и точка", "rostic", "ростикс", "додо", "dodo", "burger king", "бургер кинг", "теремок",
     "сады придонья", "rich", "черноголовка", "святой источник", "borjomi", "боржоми", "ессентуки",
     "adrenaline", "red bull", "monster", "burn", "flash up", "gorilla", "lit energy",
+    "джинн", "от мартина", "бабкины", "первый вкус", "ирбитск", "село зеленое",
+    "коровка из кореновки", "стародворье", "слово мясника", "бульмени", "чебупели",
+    "славянка", "акконд", "evervess", "эвервесс", "фрутмотив",
 )
 
 # Products where pack_weight_g MUST NEVER leak into piece_weight_g
@@ -744,8 +747,23 @@ def harvest_off_russia_searchalicious(cache_path: str, refresh: bool = False) ->
         ('code:4630*', "-unique_scans_n", 500, 8),
         ('code:4640*', "-unique_scans_n", 500, 8),
         ('code:4650*', "-unique_scans_n", 500, 8),
+        ('code:4660*', "-unique_scans_n", 500, 8),
         ('code:4670*', "-unique_scans_n", 500, 8),
         ('code:4680*', "-unique_scans_n", 500, 8),
+        ('code:4690*', "-unique_scans_n", 500, 8),
+        ('code:4610*', "-unique_scans_n", 500, 6),
+        ('code:4612*', "-unique_scans_n", 500, 4),
+        ('code:4627*', "-unique_scans_n", 500, 4),
+        ('code:4631*', "-unique_scans_n", 500, 6),
+        ('code:46500*', "-unique_scans_n", 500, 6),
+        ('code:46501*', "-unique_scans_n", 500, 6),
+        ('code:46502*', "-unique_scans_n", 500, 6),
+        ('code:46600*', "-unique_scans_n", 500, 6),
+        ('code:46601*', "-unique_scans_n", 500, 6),
+        ('code:46800*', "-unique_scans_n", 500, 6),
+        ('code:46902*', "-unique_scans_n", 500, 6),
+        ('code:46903*', "-unique_scans_n", 500, 6),
+        ('code:46905*', "-unique_scans_n", 500, 6),
         ('code:807680*', "-unique_scans_n", 250, 3),
     ]
 
@@ -790,6 +808,9 @@ def harvest_off_russia_searchalicious(cache_path: str, refresh: bool = False) ->
         "орехи", "миндаль", "фундук", "кешью", "фисташки", "грецкий орех", "арахис", "паста арахисовая",
         "семечки", "сок", "морс", "квас", "чай", "кофе", "какао", "соус", "песто", "майонез",
         "кетчуп", "горчица", "хумус", "паштет", "икра", "конфеты", "зефир", "мармелад", "халва",
+        "джинн", "от мартина", "бабкины семечки", "первый вкус", "чебаркуль", "ирбитское",
+        "село зеленое", "стародворье", "слово мясника", "бульмени", "чебупели", "славянка",
+        "акконд", "добрый кола", "эвервесс", "фрутмотив",
     ]
     for kw in keyword_shards:
         shards.append((kw, "-unique_scans_n", 250, 2))

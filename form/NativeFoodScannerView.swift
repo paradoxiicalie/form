@@ -368,6 +368,8 @@ final class NativeScannerViewModel: ObservableObject {
     @Published var isProcessingOCR = false
     @Published var isReticleHighlighted = false
     @Published var notFoundBarcode: String?
+    @Published var notFoundSuggestedName: String?
+    @Published var notFoundPackWeightG: Double?
     @Published var ocrErrorMessage: String?
     @Published var focusTapPoint: CGPoint?
     @Published var detectedBarcodeLabel: String?
@@ -375,6 +377,8 @@ final class NativeScannerViewModel: ObservableObject {
     let engine = ScannerCameraEngine()
     private let onComplete: ([String: Any]) -> Void
     private var isDismissed = false
+    private var linkedSuggestedName: String?
+    private var linkedPackWeightG: Double?
     private var cancellables = Set<AnyCancellable>()
 
     init(
@@ -426,6 +430,8 @@ final class NativeScannerViewModel: ObservableObject {
         mode = newMode
         ocrErrorMessage = nil
         notFoundBarcode = nil
+        notFoundSuggestedName = nil
+        notFoundPackWeightG = nil
         detectedBarcodeLabel = nil
         isReticleHighlighted = false
         engine.resetBarcodeCooldown()
@@ -486,12 +492,18 @@ final class NativeScannerViewModel: ObservableObject {
     func switchToOcrWithNotFoundBarcode() {
         guard let code = notFoundBarcode else { return }
         linkedBarcode = code
+        linkedSuggestedName = notFoundSuggestedName
+        linkedPackWeightG = notFoundPackWeightG
         notFoundBarcode = nil
+        notFoundSuggestedName = nil
+        notFoundPackWeightG = nil
         switchMode(.ocr)
     }
 
     func resumeBarcodeScanning() {
         notFoundBarcode = nil
+        notFoundSuggestedName = nil
+        notFoundPackWeightG = nil
         detectedBarcodeLabel = nil
         isReticleHighlighted = false
         engine.resetBarcodeCooldown()
@@ -500,10 +512,17 @@ final class NativeScannerViewModel: ObservableObject {
 
     func enterNotFoundBarcodeManually() {
         guard let code = notFoundBarcode else { return }
-        finishWithPayload([
+        var payload: [String: Any] = [
             "type": "manual_barcode",
             "barcode": code
-        ])
+        ]
+        if let name = notFoundSuggestedName, !name.isEmpty {
+            payload["suggestedName"] = name
+        }
+        if let pw = notFoundPackWeightG, pw > 0 {
+            payload["packWeightG"] = pw
+        }
+        finishWithPayload(payload)
     }
 
     func openFallbackAIPlate() {
@@ -555,6 +574,9 @@ final class NativeScannerViewModel: ObservableObject {
                 } else {
                     UINotificationFeedbackGenerator().notificationOccurred(.warning)
                     self.isReticleHighlighted = false
+                    let partialName = (item?["name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+                    self.notFoundSuggestedName = (partialName?.isEmpty == false) ? partialName : nil
+                    self.notFoundPackWeightG = item?["packWeightG"] as? Double
                     self.notFoundBarcode = code
                 }
             }
@@ -583,9 +605,11 @@ final class NativeScannerViewModel: ObservableObject {
                     "kcalEstimated": parsed.kcalEstimated,
                     "source": "vision_ocr"
                 ]
-                if let pw = parsed.packWeightG { payload["packWeightG"] = pw }
+                if let pw = parsed.packWeightG ?? self.linkedPackWeightG { payload["packWeightG"] = pw }
                 if let bc = self.linkedBarcode, !bc.isEmpty { payload["barcode"] = bc }
-                if let sName = parsed.suggestedName, !sName.isEmpty { payload["suggestedName"] = sName }
+                if let sName = (parsed.suggestedName?.isEmpty == false ? parsed.suggestedName : self.linkedSuggestedName), !sName.isEmpty {
+                    payload["suggestedName"] = sName
+                }
                 self.finishWithPayload(payload)
             }
         }
@@ -888,10 +912,24 @@ struct NativeFoodScannerView: View {
 
     private func notFoundBanner(barcode: String) -> some View {
         VStack(spacing: 10) {
-            Text("Штрихкод \(barcode) не найден в базе — сфоткать этикетку КБЖУ?")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundColor(.white)
-                .multilineTextAlignment(.center)
+            if let suggested = vm.notFoundSuggestedName, !suggested.isEmpty {
+                VStack(spacing: 3) {
+                    Text("Найден: \(suggested)")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundColor(.white)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.center)
+                    Text("Нет КБЖУ в базе — сфоткать этикетку?")
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundColor(.white.opacity(0.78))
+                        .multilineTextAlignment(.center)
+                }
+            } else {
+                Text("Штрихкод \(barcode) не найден в базе — сфоткать этикетку КБЖУ?")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(.white)
+                    .multilineTextAlignment(.center)
+            }
 
             HStack(spacing: 8) {
                 Button(action: { vm.switchToOcrWithNotFoundBarcode() }) {

@@ -15,8 +15,8 @@ nonisolated final class FoodDatabaseManager: @unchecked Sendable {
 
     private let urlSession: URLSession = {
         let cfg = URLSessionConfiguration.default
-        cfg.timeoutIntervalForRequest = 5.0
-        cfg.timeoutIntervalForResource = 5.0
+        cfg.timeoutIntervalForRequest = 8.0
+        cfg.timeoutIntervalForResource = 8.0
         cfg.waitsForConnectivity = false
         return URLSession(configuration: cfg)
     }()
@@ -536,15 +536,17 @@ nonisolated final class FoodDatabaseManager: @unchecked Sendable {
                     }
                 }
 
-                let allGroupsMatchName = tokenVariantGroups.allSatisfy { grp in
-                    grp.contains { v in normName.contains(v) }
+                let matchedGroupsName = tokenVariantGroups.reduce(0) { acc, grp in
+                    acc + (grp.contains { v in normName.contains(v) } ? 1 : 0)
                 }
-                let allGroupsMatchFull = tokenVariantGroups.allSatisfy { grp in
-                    grp.contains { v in normFull.contains(v) }
+                let matchedGroupsFull = tokenVariantGroups.reduce(0) { acc, grp in
+                    acc + (grp.contains { v in normFull.contains(v) } ? 1 : 0)
                 }
-                if allGroupsMatchName {
+                score += Double(matchedGroupsFull) * 4_500.0
+                score += Double(matchedGroupsName) * 2_000.0
+                if matchedGroupsName == tokenVariantGroups.count {
                     score += 6_000.0
-                } else if allGroupsMatchFull {
+                } else if matchedGroupsFull == tokenVariantGroups.count {
                     score += 3_000.0
                 }
 
@@ -716,7 +718,7 @@ nonisolated final class FoodDatabaseManager: @unchecked Sendable {
 
             if isBarcodeLike {
                 queryUserDb(ftsQuery: nil, likePattern: nil, barcodeDigits: digitsOnly, fetchLimit: clampedLimit)
-                queryCatalogDb(ftsQuery: nil, likePattern: nil, barcodeDigits: nil, fetchLimit: clampedLimit)
+                queryCatalogDb(ftsQuery: nil, likePattern: nil, barcodeDigits: digitsOnly, fetchLimit: clampedLimit)
             } else {
                 let ftsClauses: [String] = tokenVariantGroups.compactMap { grp in
                     let cleanTerms = grp.filter { !$0.isEmpty }
@@ -732,7 +734,7 @@ nonisolated final class FoodDatabaseManager: @unchecked Sendable {
                     queryCatalogDb(ftsQuery: ftsExpr, likePattern: nil, barcodeDigits: nil, fetchLimit: 100)
                 }
 
-                // Fallback to LIKE for short / typo queries or 1-char prefixes
+                // Fallback to LIKE for short / infix queries or 1-char prefixes
                 if candidates.count < clampedLimit {
                     let stemTokens = tokens.map { tok -> String in
                         let st = self.stemRussianToken(tok)
@@ -741,6 +743,23 @@ nonisolated final class FoodDatabaseManager: @unchecked Sendable {
                     let likeExpr = "%" + stemTokens.joined(separator: "%") + "%"
                     queryUserDb(ftsQuery: nil, likePattern: likeExpr, barcodeDigits: nil, fetchLimit: 25)
                     queryCatalogDb(ftsQuery: nil, likePattern: likeExpr, barcodeDigits: nil, fetchLimit: 40)
+                }
+
+                // Pass 2: Relaxed OR FTS5 fallback for multi-word queries when strict AND yields few hits
+                if candidates.count < 6 && ftsClauses.count >= 2 {
+                    let relaxedExpr = ftsClauses.joined(separator: " OR ")
+                    queryUserDb(ftsQuery: relaxedExpr, likePattern: nil, barcodeDigits: nil, fetchLimit: 30)
+                    queryCatalogDb(ftsQuery: relaxedExpr, likePattern: nil, barcodeDigits: nil, fetchLimit: 100)
+                }
+
+                // Pass 3: Single-word typo/prefix fallback (e.g. "джинн" -> "джи", "макароны" -> "макаро")
+                if candidates.isEmpty, let firstTok = tokens.first, tokens.count == 1, firstTok.count >= 5 {
+                    let shortPrefix = String(firstTok.prefix(firstTok.count - 2))
+                    if shortPrefix.count >= 3 {
+                        let fuzzyFts = "\"\(shortPrefix)\"*"
+                        queryUserDb(ftsQuery: fuzzyFts, likePattern: nil, barcodeDigits: nil, fetchLimit: 20)
+                        queryCatalogDb(ftsQuery: fuzzyFts, likePattern: nil, barcodeDigits: nil, fetchLimit: 40)
+                    }
                 }
             }
 
@@ -788,8 +807,8 @@ nonisolated final class FoodDatabaseManager: @unchecked Sendable {
                 return
             }
 
-            // Online direct fallback (no AI / no Cloudflare proxy)
-            self.fetchBarcodeFromOFFv2(cleanCode) { [weak self] fetched in
+            // Online direct multi-source fallback (world OFF v2 -> ru OFF v0 -> barcode-list.ru)
+            self.fetchBarcodeOnlineCascade(cleanCode) { [weak self] fetched in
                 guard let self = self else {
                     completion(fetched)
                     return
@@ -938,24 +957,65 @@ nonisolated final class FoodDatabaseManager: @unchecked Sendable {
         return nil
     }
 
-    private func fetchBarcodeFromOFFv2(_ cleanCode: String, completion: @escaping @Sendable ([String: Any]?) -> Void) {
+    private func fetchBarcodeOnlineCascade(_ cleanCode: String, completion: @escaping @Sendable ([String: Any]?) -> Void) {
         let fields = "code,product_name,product_name_ru,brands,nutriments,quantity,product_quantity,serving_size,serving_quantity"
-        guard let encoded = cleanCode.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed),
-              let url = URL(string: "https://world.openfoodfacts.org/api/v2/product/\(encoded).json?fields=\(fields)") else {
+        guard let encoded = cleanCode.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) else {
+            completion(nil)
+            return
+        }
+        let worldUrl = "https://world.openfoodfacts.org/api/v2/product/\(encoded).json?fields=\(fields)"
+        let ruUrl = "https://ru.openfoodfacts.org/api/v0/product/\(encoded).json"
+
+        fetchBarcodeFromOFFEndpoint(urlString: worldUrl, cleanCode: cleanCode, timeout: 6.5) { [weak self] worldItem in
+            guard let self = self else {
+                completion(worldItem)
+                return
+            }
+            if let item = worldItem, (item["hasEmptyMacros"] as? Bool) != true {
+                completion(item)
+                return
+            }
+            // Retry RU mirror (often has Cyrillic names/nutriments even when world v2 fails or is incomplete)
+            self.fetchBarcodeFromOFFEndpoint(urlString: ruUrl, cleanCode: cleanCode, timeout: 6.5) { [weak self] ruItem in
+                guard let self = self else {
+                    completion(ruItem ?? worldItem)
+                    return
+                }
+                if let item = ruItem, (item["hasEmptyMacros"] as? Bool) != true {
+                    completion(item)
+                    return
+                }
+                let partialOff = ruItem ?? worldItem
+                if partialOff != nil {
+                    completion(partialOff)
+                    return
+                }
+                // Last-resort Russian barcode directory (returns exact product name & pack weight for OCR/manual prefill)
+                self.fetchBarcodeNameFromBarcodeListRU(cleanCode) { ruDirItem in
+                    completion(ruDirItem)
+                }
+            }
+        }
+    }
+
+    private func fetchBarcodeFromOFFEndpoint(
+        urlString: String,
+        cleanCode: String,
+        timeout: TimeInterval,
+        completion: @escaping @Sendable ([String: Any]?) -> Void
+    ) {
+        guard let url = URL(string: urlString) else {
             completion(nil)
             return
         }
 
-        var req = URLRequest(url: url, timeoutInterval: 5.0)
-        req.setValue("FormApp/3.1 (iOS)", forHTTPHeaderField: "User-Agent")
+        var req = URLRequest(url: url, timeoutInterval: timeout)
+        req.setValue("FormApp/3.5 (iOS)", forHTTPHeaderField: "User-Agent")
         req.setValue("application/json", forHTTPHeaderField: "Accept")
 
         urlSession.dataTask(with: req) { [weak self] data, response, error in
-            guard let self = self else {
-                completion(nil)
-                return
-            }
-            guard error == nil,
+            guard let self = self,
+                  error == nil,
                   let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
                   let data = data,
                   let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -964,74 +1024,166 @@ nonisolated final class FoodDatabaseManager: @unchecked Sendable {
                 completion(nil)
                 return
             }
+            completion(self.parseOFFProduct(prod, cleanCode: cleanCode))
+        }.resume()
+    }
 
-            let rawNameRu = (prod["product_name_ru"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            let rawName = (prod["product_name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            let baseName = !rawNameRu.isEmpty ? rawNameRu : rawName
-            guard !baseName.isEmpty else {
+    private func parseOFFProduct(_ prod: [String: Any], cleanCode: String) -> [String: Any]? {
+        let rawNameRu = (prod["product_name_ru"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let rawName = (prod["product_name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let baseName = !rawNameRu.isEmpty ? rawNameRu : rawName
+        guard !baseName.isEmpty else { return nil }
+
+        let rawBrand = ((prod["brands"] as? String) ?? "")
+            .split(separator: ",")
+            .first
+            .map { String($0).trimmingCharacters(in: .whitespacesAndNewlines) } ?? ""
+
+        let fullName: String
+        if !rawBrand.isEmpty && !baseName.lowercased().contains(rawBrand.lowercased()) {
+            fullName = "\(rawBrand) \(baseName)"
+        } else {
+            fullName = baseName
+        }
+
+        let nut = (prod["nutriments"] as? [String: Any]) ?? [:]
+        let p100 = round1(max(0, Self.num(nut["proteins_100g"]) ?? Self.num(nut["proteins_value"]) ?? Self.num(nut["proteins"]) ?? 0))
+        let f100 = round1(max(0, Self.num(nut["fat_100g"]) ?? Self.num(nut["fat_value"]) ?? Self.num(nut["fat"]) ?? 0))
+        let c100 = round1(max(0, Self.num(nut["carbohydrates_100g"]) ?? Self.num(nut["carbohydrates_value"]) ?? Self.num(nut["carbohydrates"]) ?? 0))
+
+        var cal100 = Self.num(nut["energy-kcal_100g"]) ?? Self.num(nut["energy-kcal_value"]) ?? Self.num(nut["energy-kcal"]) ?? 0
+        if cal100 <= 0, let kj = Self.num(nut["energy-kj_100g"]) ?? Self.num(nut["energy-kj_value"]) ?? Self.num(nut["energy_100g"]) ?? Self.num(nut["energy_value"]), kj > 0 {
+            cal100 = kj / 4.184
+        }
+        let atwater = 4.0 * p100 + 9.0 * f100 + 4.0 * c100
+        if cal100 <= 0 && atwater >= 5.0 {
+            cal100 = atwater
+        }
+        let calInt = Int(cal100.rounded())
+
+        let hasEmptyMacros = (calInt <= 0 && p100 <= 0 && f100 <= 0 && c100 <= 0) || (p100 + f100 + c100 > 105.0) || calInt > 950
+
+        var packW = parseGramsFromWeightString(prod["quantity"] as? String)
+        if packW == nil, let pq = Self.num(prod["product_quantity"]), pq >= 5.0 && pq <= 5000.0 {
+            packW = pq.rounded()
+        }
+        if packW == nil {
+            packW = parseGramsFromWeightString(fullName)
+        }
+        let pieceW = parsePieceWeightFromOFF(
+            name: baseName,
+            brand: rawBrand,
+            servingSize: prod["serving_size"] as? String,
+            packWeightG: packW
+        )
+        let unitLabel = pieceW != nil ? "шт" : (packW != nil ? "уп" : "г")
+
+        var item: [String: Any] = [
+            "barcode": cleanCode,
+            "name": fullName,
+            "brand": rawBrand,
+            "cal100": max(0, calInt),
+            "p100": p100,
+            "f100": f100,
+            "c100": c100,
+            "disabledPiece": false,
+            "unitLabel": unitLabel,
+            "source": "OpenFoodFacts",
+            "hasEmptyMacros": hasEmptyMacros
+        ]
+        if let pw = packW { item["packWeightG"] = pw }
+        if let piw = pieceW { item["pieceWeightG"] = piw }
+        return item
+    }
+
+    private func fetchBarcodeNameFromBarcodeListRU(
+        _ cleanCode: String,
+        completion: @escaping @Sendable ([String: Any]?) -> Void
+    ) {
+        guard let encoded = cleanCode.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
+              let url = URL(string: "https://barcode-list.ru/barcode/RU/%D0%9F%D0%BE%D0%B8%D1%81%D0%BA.htm?barcode=\(encoded)") else {
+            completion(nil)
+            return
+        }
+
+        var req = URLRequest(url: url, timeoutInterval: 5.0)
+        req.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15", forHTTPHeaderField: "User-Agent")
+        req.setValue("text/html,application/xhtml+xml", forHTTPHeaderField: "Accept")
+
+        urlSession.dataTask(with: req) { [weak self] data, response, error in
+            guard let self = self,
+                  error == nil,
+                  let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
+                  let data = data,
+                  let html = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .windowsCP1251) else {
                 completion(nil)
                 return
             }
 
-            let rawBrand = ((prod["brands"] as? String) ?? "")
-                .split(separator: ",")
-                .first
-                .map { String($0).trimmingCharacters(in: .whitespacesAndNewlines) } ?? ""
-
-            let fullName: String
-            if !rawBrand.isEmpty && !baseName.lowercased().contains(rawBrand.lowercased()) {
-                fullName = "\(rawBrand) \(baseName)"
-            } else {
-                fullName = baseName
+            guard let rawTitle = self.extractFirstProductNameFromBarcodeListHTML(html) else {
+                completion(nil)
+                return
             }
 
-            let nut = (prod["nutriments"] as? [String: Any]) ?? [:]
-            let p100 = self.round1(max(0, Self.num(nut["proteins_100g"]) ?? Self.num(nut["proteins"]) ?? 0))
-            let f100 = self.round1(max(0, Self.num(nut["fat_100g"]) ?? Self.num(nut["fat"]) ?? 0))
-            let c100 = self.round1(max(0, Self.num(nut["carbohydrates_100g"]) ?? Self.num(nut["carbohydrates"]) ?? 0))
-
-            var cal100 = Self.num(nut["energy-kcal_100g"]) ?? Self.num(nut["energy-kcal"]) ?? 0
-            if cal100 <= 0, let kj = Self.num(nut["energy_100g"]), kj > 0 {
-                cal100 = kj / 4.184
-            }
-            let atwater = 4.0 * p100 + 9.0 * f100 + 4.0 * c100
-            if cal100 <= 0 && atwater >= 5.0 {
-                cal100 = atwater
-            }
-            let calInt = Int(cal100.rounded())
-
-            let hasEmptyMacros = (calInt <= 0 && p100 <= 0 && f100 <= 0 && c100 <= 0) || (p100 + f100 + c100 > 105.0) || calInt > 950
-
-            var packW = self.parseGramsFromWeightString(prod["quantity"] as? String)
-            if packW == nil, let pq = Self.num(prod["product_quantity"]), pq >= 5.0 && pq <= 5000.0 {
-                packW = pq.rounded()
-            }
-            let pieceW = self.parsePieceWeightFromOFF(
-                name: baseName,
-                brand: rawBrand,
-                servingSize: prod["serving_size"] as? String,
-                packWeightG: packW
-            )
-            let unitLabel = pieceW != nil ? "шт" : (packW != nil ? "уп" : "г")
-
+            let packW = self.parseGramsFromWeightString(rawTitle)
             var item: [String: Any] = [
                 "barcode": cleanCode,
-                "name": fullName,
-                "brand": rawBrand,
-                "cal100": max(0, calInt),
-                "p100": p100,
-                "f100": f100,
-                "c100": c100,
+                "name": rawTitle,
+                "brand": "",
+                "cal100": 0,
+                "p100": 0.0,
+                "f100": 0.0,
+                "c100": 0.0,
                 "disabledPiece": false,
-                "unitLabel": unitLabel,
-                "source": "OpenFoodFacts",
-                "hasEmptyMacros": hasEmptyMacros
+                "unitLabel": packW != nil ? "уп" : "г",
+                "source": "barcode-list.ru",
+                "hasEmptyMacros": true
             ]
             if let pw = packW { item["packWeightG"] = pw }
-            if let piw = pieceW { item["pieceWeightG"] = piw }
-
             completion(item)
         }.resume()
+    }
+
+    private func extractFirstProductNameFromBarcodeListHTML(_ html: String) -> String? {
+        // Locate table.randomBarcodes and extract 3rd <td> of first data row
+        guard let tableRange = html.range(of: "randomBarcodes", options: .caseInsensitive) else {
+            return nil
+        }
+        let tail = String(html[tableRange.lowerBound...])
+        let rowPattern = #"<tr[^>]*>\s*<td[^>]*>\s*1\s*</td>\s*<td[^>]*>.*?</td>\s*<td[^>]*>(.*?)</td>"#
+        guard let regex = try? NSRegularExpression(pattern: rowPattern, options: [.caseInsensitive, .dotMatchesLineSeparators]),
+              let match = regex.firstMatch(in: tail, range: NSRange(tail.startIndex..., in: tail)),
+              let rCell = Range(match.range(at: 1), in: tail) else {
+            return nil
+        }
+        var text = String(tail[rCell])
+        // Strip nested HTML tags
+        if let tagRx = try? NSRegularExpression(pattern: "<[^>]+>", options: []) {
+            text = tagRx.stringByReplacingMatches(in: text, range: NSRange(text.startIndex..., in: text), withTemplate: " ")
+        }
+        let entities: [(String, String)] = [
+            ("&quot;", "\""), ("&laquo;", "«"), ("&raquo;", "»"),
+            ("&amp;", "&"), ("&nbsp;", " "), ("&#39;", "'"), ("&apos;", "'")
+        ]
+        for (k, v) in entities {
+            text = text.replacingOccurrences(of: k, with: v)
+        }
+        text = text.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+
+        // Reject placeholder / not-found text
+        let lower = text.lowercased()
+        if text.count < 3 || lower.contains("не найден") || lower.contains("добавить") || lower.contains("наименование") {
+            return nil
+        }
+        // Soft-normalize screaming ALL CAPS Russian titles into readable sentence case
+        let letters = text.filter { $0.isLetter }
+        let upperCount = letters.filter { $0.isUppercase }.count
+        if letters.count >= 6 && Double(upperCount) / Double(letters.count) > 0.85 {
+            let lowered = text.lowercased()
+            text = lowered.prefix(1).uppercased() + lowered.dropFirst()
+        }
+        return text
     }
 
     private static func num(_ raw: Any?) -> Double? {
